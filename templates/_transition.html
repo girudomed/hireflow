@@ -1,0 +1,145 @@
+{% from "_macros.html" import icon %}
+{% set titles = {
+  "planned": "Назначить собеседование", "confirmed": "Подтверждение собеседования", "rescheduled": "Перенос собеседования",
+  "cancelled": "Отмена собеседования", "no_show": "Соискатель не пришёл", "done": "Итоги собеседования",
+  "reject": "Отказ", "reserve": "В резерв", "offer": "Оффер", "hired": "Принят на работу"
+} %}
+{% set btns = {
+  "planned": "Назначить", "confirmed": "Подтвердить", "rescheduled": "Перенести", "cancelled": "Отменить собеседование",
+  "no_show": "Отметить неявку", "done": "Сохранить итог", "reject": "Отказать", "reserve": "В резерв", "offer": "Создать оффер", "hired": "Принят"
+} %}
+{% set tone = {"confirmed": "!bg-emerald-600 !border-emerald-600", "done": "!bg-emerald-600 !border-emerald-600", "hired": "!bg-emerald-600 !border-emerald-600", "reject": "!bg-rose-600 !border-rose-600", "no_show": "!bg-orange-600 !border-orange-600", "cancelled": "!bg-slate-700 !border-slate-700", "rescheduled": "!bg-amber-600 !border-amber-600"} %}
+{% set lbl_comment = {
+  "confirmed": "Примечание (необязательно)", "rescheduled": "Комментарий к переносу", "cancelled": "Комментарий", "no_show": "Что известно (необязательно)",
+  "done": "Впечатление о кандидате", "reject": "Комментарий (необязательно)", "reserve": "Почему в резерв", "hired": "Комментарий", "offer": "Условия, испытательный срок"
+} %}
+<form class="tr-form space-y-4 p-5" data-cid="{{ cid }}" novalidate>
+  <input type="hidden" name="application_id" value="{{ app.id if app else '' }}">
+  <input type="hidden" name="status_id" value="{{ status_id if status_id else '' }}">
+  <input type="hidden" name="state" value="{{ state }}">
+  <input type="hidden" name="interview_id" value="{{ iv.id if iv else '' }}">
+
+  <div class="flex items-start justify-between gap-3">
+    <div class="min-w-0">
+      <h3 class="text-base font-semibold">{{ titles[kind] or ("Новый этап" if status else "Снять статус") }}</h3>
+      <div class="mt-0.5 text-sm text-slate-500">{{ name }}{% if app %} · {{ app.vacancy_title }}{% endif %}</div>
+      {% if status %}<div class="mt-1.5"><span class="sbadge c-{{ status.color }}">{{ status.name }}</span></div>{% endif %}
+    </div>
+    <button type="button" data-tr-cancel class="icon-btn" aria-label="Закрыть">{{ icon("x") }}</button>
+  </div>
+
+  <div class="tr-error hidden rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert"></div>
+
+  {# ── собеседование: сводка по существующему ── #}
+  {% if kind in ["confirmed", "rescheduled", "cancelled", "no_show", "done"] %}
+  <div class="rounded-lg border {{ 'border-slate-200 bg-slate-50' if iv else 'border-amber-200 bg-amber-50' }} px-3 py-2 text-sm">
+    {% if iv %}<span class="text-slate-500">Собеседование:</span> <b>{{ iv.when_ru }}</b> · {{ iv.duration }} мин{% if iv.location %} · {{ iv.location }}{% endif %}
+    {% else %}Собеседование в календаре не найдено — этап сменится, а действие запишется в историю.{% endif %}
+  </div>
+  {% endif %}
+
+  {# ── дата и время ── #}
+  {% if kind in ["planned", "rescheduled"] or (kind == "confirmed" and not iv) %}
+  <div class="grid grid-cols-2 gap-3">
+    <label class="col-span-2 block sm:col-span-1"><span class="label">{{ "Новая дата и время" if kind == "rescheduled" else "Дата и время" }}{% if kind != "confirmed" %} <span class="text-rose-500">*</span>{% endif %}</span>
+      <input class="input" type="datetime-local" name="when" value="{{ default_when }}" {% if kind != "confirmed" %}required{% endif %}></label>
+    <label class="col-span-2 block sm:col-span-1"><span class="label">Длительность</span>
+      <select class="input" name="duration">{% for m in [15, 30, 45, 60, 90] %}<option value="{{ m }}" {% if m == (iv.duration if iv else 30) %}selected{% endif %}>{{ m }} мин</option>{% endfor %}</select></label>
+    {% if kind != "rescheduled" or not iv %}
+    <label class="block"><span class="label">Формат</span>
+      <select class="input" name="iv_kind">{% for k in interview_kinds %}<option value="{{ k.key }}" {% if iv and iv.kind == k.key %}selected{% endif %}>{{ k.label }}</option>{% endfor %}</select></label>
+    <label class="block"><span class="label">Проводит</span>
+      <select class="input" name="interviewer_id">{% for u in users %}<option value="{{ u.id }}" {% if (iv and iv.interviewer_id == u.id) or (not iv and u.id == user.id) %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <label class="col-span-2 block"><span class="label">Место / ссылка</span><input class="input" name="location" value="{{ iv.location if iv and iv.location else '' }}" placeholder="Адрес филиала, телефон, ссылка на видеозвонок"></label>
+  </div>
+  {% endif %}
+
+  {# ── подтверждение: как ── #}
+  {% if kind == "confirmed" %}
+  <div>
+    <div class="label">Как подтвердил</div>
+    <div class="flex flex-wrap gap-1.5">
+      {% for v in [["call", "Звонок"], ["messenger", "Мессенджер"], ["sms", "SMS"], ["email", "Почта"], ["in_person", "Лично"]] %}
+      <label class="cursor-pointer"><input type="radio" name="via" value="{{ v[0] }}" class="peer sr-only" {% if loop.first %}checked{% endif %}>
+        <span class="inline-flex rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:font-medium peer-checked:text-emerald-800">{{ v[1] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── инициатор: перенос / отмена ── #}
+  {% if kind in ["rescheduled", "cancelled"] %}
+  <div>
+    <div class="label">Кто инициатор {% if kind == "rescheduled" %}<span class="text-rose-500">*</span>{% endif %}</div>
+    <div class="flex flex-wrap gap-1.5">
+      {% for v in [["candidate", "Соискатель"], ["company", "Мы"]] %}
+      <label class="cursor-pointer"><input type="radio" name="initiator" value="{{ v[0] }}" class="peer sr-only" {% if (kind == "cancelled" and v[0] == "company") %}checked{% endif %}>
+        <span class="inline-flex rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:font-medium peer-checked:text-brand-700">{{ v[1] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── причина: перенос / отмена / неявка / отказ ── #}
+  {% if kind in ["rescheduled", "cancelled", "no_show", "reject"] %}
+  {% set rk = {"rescheduled": "reschedule", "cancelled": "cancel", "no_show": "no_show", "reject": "reject"}[kind] %}
+  <label class="block"><span class="label">Причина <span class="text-rose-500">*</span></span>
+    <select class="input" name="reason_id" required>
+      <option value="">— выберите —</option>
+      {% for r in reasons if r.kind == rk %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+    </select></label>
+  {% endif %}
+
+  {# ── итог собеседования ── #}
+  {% if kind == "done" %}
+  <div>
+    <div class="label">Итог <span class="text-rose-500">*</span></div>
+    <div class="grid grid-cols-3 gap-2">
+      {% for v in [["suitable", "Подходит", "peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800"], ["maybe", "Сомневаюсь", "peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-800"], ["unsuitable", "Не подходит", "peer-checked:border-rose-600 peer-checked:bg-rose-50 peer-checked:text-rose-800"]] %}
+      <label class="cursor-pointer"><input type="radio" name="outcome" value="{{ v[0] }}" class="peer sr-only">
+        <span class="flex items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 peer-checked:font-semibold {{ v[2] }}">{{ v[1] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── резерв ── #}
+  {% if kind == "reserve" %}
+  <label class="block"><span class="label">Вернуться к кандидату</span><input class="input" type="date" name="reserve_until" value="{{ reserve_default }}">
+    <span class="mt-1 block text-xs text-slate-400">В этот день появится напоминание.</span></label>
+  {% endif %}
+
+  {# ── оффер ── #}
+  {% if kind == "offer" %}
+  <div class="grid grid-cols-2 gap-3">
+    <label class="col-span-2 block"><span class="label">Должность <span class="text-rose-500">*</span></span><input class="input" name="position" value="{{ app.vacancy_title if app else '' }}" required></label>
+    <label class="block"><span class="label">Зарплата, ₽</span><input class="input" name="salary" inputmode="numeric" placeholder="60000"></label>
+    <label class="block"><span class="label">Дата выхода</span><input class="input" type="date" name="start_date"></label>
+  </div>
+  {% endif %}
+
+  {% if kind == "hired" %}
+  <label class="block"><span class="label">Дата выхода на работу</span><input class="input" type="date" name="start_date"></label>
+  {% endif %}
+
+  {# ── комментарий ── #}
+  <label class="block"><span class="label">{{ lbl_comment[kind] or ("Итог разговора / примечание" if status and "интервью" in status.name|lower else "Комментарий (необязательно)") }}</span>
+    <textarea class="input" name="comment" rows="{{ 3 if kind in ['done', 'work'] else 2 }}" placeholder="{{ 'Сильные и слабые стороны, ожидания, что договорились' if kind == 'done' else 'Видно в истории соискателя' }}"></textarea></label>
+
+  {# ── следующий шаг ── #}
+  {% if kind not in ["reject"] %}
+  <details class="rounded-lg border border-slate-200 px-3 py-2" {% if next_title %}open{% endif %}>
+    <summary class="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">{{ icon("clock", "ic-sm") }} Следующий шаг (напоминание в календаре)</summary>
+    <div class="mt-3 grid gap-3 sm:grid-cols-[1.6fr_1fr]">
+      <input class="input" name="next_title" value="{{ next_title }}" placeholder="Перезвонить, отправить адрес, прислать оффер…" aria-label="Что сделать">
+      <input class="input" type="datetime-local" name="next_due" value="{{ next_due }}" aria-label="Срок">
+    </div>
+  </details>
+  {% endif %}
+
+  <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+    <button type="button" class="btn" data-tr-cancel>Отмена</button>
+    <button class="btn btn-primary {{ tone[kind] or '' }}">{{ btns[kind] or "Сохранить" }}</button>
+  </div>
+</form>

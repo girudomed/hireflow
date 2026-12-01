@@ -24,6 +24,10 @@ pub async fn anonymize(db: &PgPool, id: i64) -> anyhow::Result<()> {
     sqlx::query("UPDATE activities SET body = '' WHERE candidate_id = $1 AND kind = 'system'").bind(id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM tasks WHERE candidate_id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM scorecards WHERE candidate_id = $1").bind(id).execute(&mut *tx).await?;
+    // переписка, звонки и разборы из Retynex — персональные данные: удаляются вместе с карточкой
+    for t in ["rx_messages", "rx_chats", "rx_calls", "rx_dialogs", "scenario_runs"] {
+        sqlx::query(&format!("DELETE FROM {t} WHERE candidate_id = $1")).bind(id).execute(&mut *tx).await?;
+    }
     sqlx::query("DELETE FROM external_refs WHERE candidate_id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("UPDATE interviews SET comment = NULL, location = NULL WHERE candidate_id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("UPDATE offers SET comment = NULL WHERE candidate_id = $1").bind(id).execute(&mut *tx).await?;

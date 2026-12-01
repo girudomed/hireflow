@@ -1,0 +1,26 @@
+# Оверлей для общего VPS (217.60.5.92): поверх docker-compose.yml. Лимиты ресурсов, один образ на два стека.
+# Запуск через /opt/hireflow/hf (см. ops/vps/hf.sh).
+services:
+  db:
+    mem_limit: 384m
+    cpus: 1.0
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+  app:
+    image: hireflow:vps
+    pull_policy: never
+    environment:
+      RETYNEX_API_KEY: ${RETYNEX_API_KEY:-}
+      DEMO_MODE: ${DEMO_MODE:-}
+    mem_limit: 256m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+  backup:
+    mem_limit: 64m
+    cpus: 0.25
+    volumes:
+      - /opt/hireflow/backups:/backups

@@ -6,9 +6,12 @@ mod error;
 mod events;
 mod funnel;
 mod ops;
+mod retynex;
+mod scenarios;
 mod routes;
 mod security;
 mod totp;
+mod transition;
 mod util;
 mod view;
 
@@ -28,6 +31,8 @@ pub struct AppState {
     pub tpl: minijinja::Environment<'static>,
     pub limiter: security::Limiter,
     pub api_rate: security::ApiRate,
+    /// будит фоновую синхронизацию Retynex (кнопка «Обновить»)
+    pub rx_notify: tokio::sync::Notify,
 }
 
 pub type S = Arc<AppState>;
@@ -89,7 +94,8 @@ async fn main() -> anyhow::Result<()> {
     tpl.add_global("asset_v", minijinja::Value::from(asset_v));
     tpl.add_global("stale_days", minijinja::Value::from(routes::ui::stale_days()));
 
-    let state = Arc::new(AppState { db, tpl, limiter: security::Limiter::new(), api_rate: security::ApiRate::new() });
+    let state = Arc::new(AppState { db, tpl, limiter: security::Limiter::new(), api_rate: security::ApiRate::new(), rx_notify: tokio::sync::Notify::new() });
+    retynex::spawn(state.clone());
 
     // статика versioned через ?v=<время старта> → можно кэшировать надолго
     let statics = axum::Router::new()

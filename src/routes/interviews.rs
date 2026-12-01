@@ -32,6 +32,14 @@ struct IvRow {
     status: String,
     comment: Option<String>,
     interviewer_name: Option<String>,
+    reason: Option<String>,
+    initiator: Option<String>,
+    outcome: Option<String>,
+    result_comment: Option<String>,
+    confirmed_at: Option<DateTime<Utc>>,
+    confirmed_via: Option<String>,
+    reschedule_count: i32,
+    log: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -43,6 +51,15 @@ struct Chip {
 }
 
 #[derive(Serialize)]
+struct TChip {
+    id: i64,
+    time: String,
+    title: String,
+    kind: String,
+    done: bool,
+}
+
+#[derive(Serialize)]
 struct Day {
     date: String,
     day: u32,
@@ -51,6 +68,8 @@ struct Day {
     selected: bool,
     chips: Vec<Chip>,
     extra: usize,
+    tchips: Vec<TChip>,
+    textra: usize,
 }
 
 #[derive(Deserialize, Default)]
@@ -59,6 +78,8 @@ pub struct IvQuery {
     month: String,
     day: String,
     st: String,
+    /// напоминания в календаре: mine (по умолчанию) | all | off
+    tk: String,
 }
 
 fn local_midnight_utc(d: NaiveDate) -> DateTime<Utc> {
@@ -78,18 +99,45 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<IvQuery>) -> 
     }
 
     let st = INTERVIEW_STATUSES.iter().find(|(k, _)| *k == q.st).map(|(k, _)| k.to_string()).unwrap_or_default();
-    let rows: Vec<IvRow> = sqlx::query_as(
+    let rows: Vec<IvRow> = sqlx::query_as(&format!(
         "SELECT i.id, i.candidate_id, c.full_name, c.phone, i.vacancy_id, v.title AS vacancy_title, i.scheduled_at, i.duration_min, \
-         i.kind, i.location, i.status, i.comment, u.name AS interviewer_name \
+         i.kind, i.location, i.status, i.comment, u.name AS interviewer_name, rr.name AS reason, {} \
          FROM interviews i JOIN candidates c ON c.id = i.candidate_id LEFT JOIN vacancies v ON v.id = i.vacancy_id \
-         LEFT JOIN users u ON u.id = i.interviewer_id \
+         LEFT JOIN users u ON u.id = i.interviewer_id LEFT JOIN reject_reasons rr ON rr.id = i.reason_id \
          WHERE i.scheduled_at >= $1 AND i.scheduled_at < $2 AND ($3 = '' OR i.status = $3) ORDER BY i.scheduled_at",
-    )
+        crate::transition::IV_EXTRA
+    ))
     .bind(local_midnight_utc(grid_start))
     .bind(local_midnight_utc(grid_end))
     .bind(&st)
     .fetch_all(&s.db)
     .await?;
+
+    let tk = match q.tk.as_str() {
+        "all" => "all",
+        "off" => "off",
+        _ => "mine",
+    };
+    let tasks: Vec<crate::routes::TaskRow> = if tk == "off" {
+        Vec::new()
+    } else {
+        sqlx::query_as(&format!(
+            "{} WHERE t.due_at >= $1 AND t.due_at < $2 AND ($3 OR t.assignee_id = $4) ORDER BY t.due_at",
+            crate::routes::TASK_SELECT
+        ))
+        .bind(local_midnight_utc(grid_start))
+        .bind(local_midnight_utc(grid_end))
+        .bind(tk == "all")
+        .bind(user.id)
+        .fetch_all(&s.db)
+        .await?
+    };
+    let mut tasks_by_day: HashMap<NaiveDate, Vec<&crate::routes::TaskRow>> = HashMap::new();
+    for t in &tasks {
+        if let Some(d) = t.due_at {
+            tasks_by_day.entry(d.with_timezone(&tz()).date_naive()).or_default().push(t);
+        }
+    }
 
     let selected = NaiveDate::parse_from_str(&q.day, "%Y-%m-%d")
         .ok()
@@ -121,6 +169,18 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<IvQuery>) -> 
                     status: r.status.clone(),
                 })
                 .collect();
+            let titems = tasks_by_day.get(&d).cloned().unwrap_or_default();
+            let tchips: Vec<TChip> = titems
+                .iter()
+                .take(2)
+                .map(|t| TChip {
+                    id: t.id,
+                    time: t.due_at.map(|x| x.with_timezone(&tz()).format("%H:%M").to_string()).unwrap_or_default(),
+                    title: t.title.clone(),
+                    kind: t.kind.clone(),
+                    done: t.done,
+                })
+                .collect();
             week.push(Day {
                 date: d.format("%Y-%m-%d").to_string(),
                 day: d.day(),
@@ -129,18 +189,21 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<IvQuery>) -> 
                 selected: d == selected,
                 chips,
                 extra: items.len().saturating_sub(3),
+                textra: titems.len().saturating_sub(2),
+                tchips,
             });
             d += Duration::days(1);
         }
         weeks.push(week);
     }
     let day_items: Vec<&IvRow> = by_day.get(&selected).cloned().unwrap_or_default();
+    let day_tasks: Vec<&crate::routes::TaskRow> = tasks_by_day.get(&selected).cloned().unwrap_or_default();
 
     const MONTHS: [&str; 12] = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
     let title = format!("{} {}", MONTHS[month_first.month0() as usize], month_first.year());
-    let link = |m: NaiveDate| format!("/interviews?month={}&st={}", m.format("%Y-%m"), st);
+    let link = |m: NaiveDate| format!("/interviews?month={}&st={}&tk={}", m.format("%Y-%m"), st, tk);
     let (prev, next, now) = (link(prev_first), link(next_first), link(today.with_day(1).unwrap()));
-    let day_href = |dstr: &str| format!("/interviews?month={}&day={}&st={}", month_first.format("%Y-%m"), dstr, st);
+    let day_href = |dstr: &str| format!("/interviews?month={}&day={}&st={}&tk={}", month_first.format("%Y-%m"), dstr, st, tk);
     let day_links: HashMap<String, String> =
         weeks.iter().flatten().map(|d| (d.date.clone(), day_href(&d.date))).collect();
     let selected_title = format!("{} {}", selected.day(), ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][selected.month0() as usize]);
@@ -153,7 +216,7 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<IvQuery>) -> 
         &s,
         "interviews/index.html",
         context! {
-            user, nav => "interviews", weeks, title, prev, next, now, st, day_links, selected_title, day_items,
+            user, nav => "interviews", weeks, title, prev, next, now, st, day_links, selected_title, day_items, day_tasks, tk,
             month_stats, total_month, month_key, selected => selected.format("%Y-%m-%d").to_string(), vacancies, users,
         },
     )

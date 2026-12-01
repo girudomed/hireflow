@@ -21,6 +21,7 @@
       <button name="action" value="status" class="btn btn-sm">Сменить</button>
     </div>
     <div class="flex items-center gap-1.5"><input name="tag" class="input !w-28 !py-1" placeholder="метка"><button name="action" value="tag" class="btn btn-sm">+ Метка</button></div>
+    {% if scenarios_active %}<div class="flex items-center gap-1.5"><select name="scenario_id" class="input !w-auto !py-1" aria-label="Сценарий">{% for sc in scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button formaction="/scenarios/enroll" class="btn btn-sm">В сценарий</button></div>{% endif %}
     <button name="action" value="owner" class="btn btn-sm">Назначить мне</button>
     {% if f.archived == "1" %}<button name="action" value="unarchive" class="btn btn-sm">Вернуть из архива</button>
     {% else %}<button name="action" value="archive" class="btn btn-sm btn-danger" data-confirm="Отправить выбранных в архив?">В архив</button>{% endif %}

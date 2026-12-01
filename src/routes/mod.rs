@@ -12,13 +12,17 @@ use crate::S;
 
 pub mod analytics;
 pub mod audit_page;
+pub mod calendar;
 pub mod automation;
 pub mod candidates;
 pub mod dashboard;
 pub mod eval;
 pub mod extras;
 pub mod import;
+pub mod inbox;
 pub mod interviews;
+pub mod outreach;
+pub mod scenarios;
 pub mod login;
 pub mod privacy;
 pub mod profile;
@@ -90,10 +94,15 @@ pub struct TaskRow {
     pub candidate_id: Option<i64>,
     pub candidate_name: Option<String>,
     pub assignee_name: Option<String>,
+    pub kind: String,
+    pub body: Option<String>,
+    pub candidate_phone: Option<String>,
+    pub run_id: Option<i64>,
+    pub outcome: Option<String>,
 }
 
 pub const TASK_SELECT: &str = "SELECT t.id, t.title, t.due_at, t.done, t.candidate_id, \
-    c.full_name AS candidate_name, u.name AS assignee_name \
+    c.full_name AS candidate_name, u.name AS assignee_name, t.kind, t.body, c.phone AS candidate_phone, t.run_id, t.outcome \
     FROM tasks t LEFT JOIN candidates c ON c.id = t.candidate_id \
     LEFT JOIN users u ON u.id = t.assignee_id";
 
@@ -113,7 +122,7 @@ pub async fn load_funnels(db: &PgPool) -> anyhow::Result<Vec<Funnel>> {
 }
 
 pub async fn load_reasons(db: &PgPool) -> anyhow::Result<Vec<Reason>> {
-    Ok(sqlx::query_as("SELECT id, name FROM reject_reasons WHERE active ORDER BY sort, id").fetch_all(db).await?)
+    Ok(sqlx::query_as("SELECT id, name FROM reject_reasons WHERE active AND kind = 'reject' ORDER BY sort, id").fetch_all(db).await?)
 }
 
 pub async fn load_users(db: &PgPool) -> anyhow::Result<Vec<UserLite>> {
@@ -134,6 +143,8 @@ pub fn router(state: S) -> Router {
         .route("/ui/counters", get(ui::counters))
         .route("/ui/bell", get(ui::bell))
         .route("/ui/search", get(ui::search))
+        .route("/ui/transition", get(crate::transition::form))
+        .route("/candidates/:id/transition", post(crate::transition::submit))
         .route("/login", get(login::page).post(login::submit))
         .route("/login/2fa", post(login::submit_2fa))
         .route("/logout", post(login::logout))
@@ -165,6 +176,26 @@ pub fn router(state: S) -> Router {
         .route("/candidates/merge", post(tools::merge))
         .route("/candidates/:id/message", get(tools::message_route))
         .route("/candidates/bulk", post(candidates::bulk))
+        .route("/calendar.ics", get(calendar::ics))
+        .route("/profile/ics", post(calendar::regenerate))
+        .route("/inbox", get(inbox::index))
+        .route("/inbox/list", get(inbox::list_partial))
+        .route("/inbox/chat/:id", get(inbox::thread_partial))
+        .route("/calls", get(inbox::calls))
+        .route("/calls/queue", get(scenarios::queue))
+        .route("/calls/:id/transcript", get(inbox::transcript))
+        .route("/integrations/retynex/sync", post(inbox::sync_now))
+        .route("/outreach", get(outreach::index))
+        .route("/outreach/operators", post(outreach::map_operator))
+        .route("/settings/scenarios", get(scenarios::settings_page).post(scenarios::save))
+        .route("/settings/scenarios/:id", post(scenarios::save))
+        .route("/settings/scenarios/:id/toggle", post(scenarios::toggle))
+        .route("/settings/scenarios/:id/delete", post(scenarios::delete))
+        .route("/scenarios/enroll", post(scenarios::enroll))
+        .route("/scenario-runs/:id/stop", post(scenarios::stop_run))
+        .route("/tasks/:id/outcome", post(scenarios::outcome))
+        .route("/candidates/views", post(candidates::create_view))
+        .route("/candidates/views/:id/delete", post(candidates::delete_view))
         .route(
             "/candidates/import",
             get(import::page).post(import::upload).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),

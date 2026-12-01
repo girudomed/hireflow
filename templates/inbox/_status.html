@@ -1,0 +1,12 @@
+{% from "_macros.html" import icon %}
+<div class="flex items-center gap-2 text-xs text-slate-500">
+  {% if status.demo %}<span class="rounded-full bg-amber-100 px-2 py-1 font-medium text-amber-800">демо-данные</span>
+  {% elif status.configured %}<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 font-medium text-emerald-700"><i class="dot h-1.5 w-1.5 c-emerald"></i> Retynex подключён</span>
+  {% else %}<span class="rounded-full bg-slate-100 px-2 py-1 font-medium text-slate-600">Retynex не подключён</span>{% endif %}
+  {% if status.last %}<span title="Последняя синхронизация">обновлено {{ status.last|ago }}</span>{% endif %}
+  {% if status.error %}<span class="text-rose-600" title="{{ status.error }}">ошибка синхронизации</span>{% endif %}
+  {% if status.configured %}
+  <form method="post" action="/integrations/retynex/sync"><button class="btn btn-sm" {% if status.busy %}disabled{% endif %}>{{ icon("refresh-cw", "ic-sm") }} {{ "Идёт обновление…" if status.busy else "Обновить" }}</button></form>
+  {% if user.role == "admin" %}<form method="post" action="/integrations/retynex/sync?full=1" data-confirm="Полный проход по всей истории Retynex — это дольше. Запустить?"><button class="btn btn-sm" title="Загрузить всю историю заново">Вся история</button></form>{% endif %}
+  {% endif %}
+</div>

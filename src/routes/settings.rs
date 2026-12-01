@@ -69,6 +69,7 @@ struct Group {
 struct ReasonRow {
     id: i64,
     name: String,
+    kind: String,
     n: i64,
 }
 
@@ -106,8 +107,8 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<SettingsQ>) -
         }
     }
     let reasons: Vec<ReasonRow> = sqlx::query_as(
-        "SELECT r.id, r.name, (SELECT count(*) FROM applications a WHERE a.reject_reason_id = r.id) AS n \
-         FROM reject_reasons r WHERE r.active ORDER BY r.sort, r.id",
+        "SELECT r.id, r.name, r.kind, (SELECT count(*) FROM applications a WHERE a.reject_reason_id = r.id) + (SELECT count(*) FROM interviews i WHERE i.reason_id = r.id) AS n \
+         FROM reject_reasons r WHERE r.active ORDER BY r.kind, r.sort, r.id",
     )
     .fetch_all(&s.db)
     .await?;
@@ -298,11 +299,20 @@ pub async fn delete_status(State(s): State<S>, user: User, Path(id): Path<i64>) 
 
 // ───────── причины отказа ─────────
 
-pub async fn create_reason(State(s): State<S>, user: User, Form(f): Form<Name>) -> Res<Redirect> {
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ReasonForm {
+    name: String,
+    kind: String,
+}
+
+pub async fn create_reason(State(s): State<S>, user: User, Form(f): Form<ReasonForm>) -> Res<Redirect> {
     admin(&user)?;
+    let kind = ["reject", "cancel", "no_show", "reschedule"].into_iter().find(|k| *k == f.kind).unwrap_or("reject");
     if let Some(n) = nonempty(&f.name) {
-        sqlx::query("INSERT INTO reject_reasons (name, sort) VALUES ($1, COALESCE((SELECT max(sort) FROM reject_reasons), 0) + 10)")
+        sqlx::query("INSERT INTO reject_reasons (name, sort, kind) VALUES ($1, COALESCE((SELECT max(sort) FROM reject_reasons), 0) + 10, $2)")
             .bind(n)
+            .bind(kind)
             .execute(&s.db)
             .await?;
     }

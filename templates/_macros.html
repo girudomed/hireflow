@@ -23,23 +23,8 @@
 </select>
 {% endmacro %}
 
-{# Диалог «Причина отказа» — открывается из app.js при выборе статуса группы «Отказ» #}
-{% macro reject_dialog(reasons) %}
-<dialog id="reject-dlg" class="w-full max-w-md">
-  <form id="reject-form" class="space-y-3 p-5">
-    <h3 class="font-semibold">Причина отказа</h3>
-    <select name="reason_id" class="input" aria-label="Причина отказа">
-      <option value="">— не указана —</option>
-      {% for r in reasons %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
-    </select>
-    <textarea name="comment" rows="3" class="input" placeholder="Комментарий (необязательно)"></textarea>
-    <div class="flex justify-end gap-2">
-      <button type="button" class="btn" data-reject-cancel>Отмена</button>
-      <button class="btn btn-primary">Отказать</button>
-    </div>
-  </form>
-</dialog>
-{% endmacro %}
+{# Раньше здесь был диалог причины отказа; теперь все смены этапа идут через единый диалог /ui/transition (base.html) #}
+{% macro reject_dialog(reasons) %}{% endmacro %}
 
 {% macro field(name, label, value="", type="text", placeholder="", list="", required=false) %}
 <label class="block">

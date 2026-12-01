@@ -60,9 +60,65 @@
   <!-- Левая колонка: вкладки -->
   <div class="lg:col-span-2">
     <div class="no-scrollbar flex gap-1 overflow-x-auto border-b border-slate-200 text-sm" data-tab-default="{{ tab }}" role="tablist">
-      {% for t in [["interviews", "Собеседования", interviews|length], ["scores", "Оценки", scorecards|length], ["notes", "Комментарии", notes|length], ["history", "История", 0], ["fields", "Доп. поля", 0], ["files", "Файлы", files|length], ["offers", "Офферы", offers|length]] %}
+      {% for t in [["interviews", "Собеседования", interviews|length], ["comms", "Переписка и звонки", rx_count], ["scores", "Оценки", scorecards|length], ["notes", "Комментарии", notes|length], ["history", "История", 0], ["fields", "Доп. поля", 0], ["files", "Файлы", files|length], ["offers", "Офферы", offers|length]] %}
       <button type="button" role="tab" data-tab="{{ t[0] }}" class="shrink-0 border-b-2 border-transparent px-3 py-2.5 font-medium text-slate-500 hover:text-slate-800">{{ t[1] }}{% if t[2] %} <span class="num ml-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">{{ t[2] }}</span>{% endif %}</button>
       {% endfor %}
+    </div>
+
+    <!-- Переписка и звонки (Retynex) -->
+    <div data-pane="comms" class="mt-4 hidden space-y-4">
+      {% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "unknown": "Чат"} %}
+      {% set out_ru = {"talked": "разговор", "no_answer": "не взяли", "busy": "занято", "abandoned": "сброшен", "failed": "ошибка", "unknown": "—"} %}
+      {% if rx_dialog %}
+      <section class="card p-4 text-sm">
+        <h2 class="mb-2 flex items-center gap-1.5 text-sm font-semibold">{{ icon("sparkles", "ic-sm") }} Разбор диалога{% if rx_dialog.needs_attention %} <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">требует внимания</span>{% endif %}</h2>
+        <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {% if rx_dialog.intent %}<div><span class="text-xs text-slate-500">Намерение:</span> {{ rx_dialog.intent }}</div>{% endif %}
+          {% if rx_dialog.next_action %}<div><span class="text-xs text-slate-500">Следующий шаг:</span> <b>{{ rx_dialog.next_action }}</b></div>{% endif %}
+          {% if rx_dialog.conclusion %}<div class="sm:col-span-2"><span class="text-xs text-slate-500">Итог:</span> {{ rx_dialog.conclusion }}</div>{% endif %}
+          {% if rx_dialog.deal_probability is not none %}<div><span class="text-xs text-slate-500">Вероятность выхода:</span> <b>{{ rx_dialog.deal_probability }}%</b></div>{% endif %}
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="card p-4">
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Сценарии обработки</h2></div>
+        {% for r in runs %}
+        <div class="flex flex-wrap items-center gap-2 py-1 text-sm"><span class="rounded px-1.5 text-[11px] font-medium {{ {'active': 'bg-indigo-50 text-indigo-700', 'done': 'bg-emerald-50 text-emerald-700', 'stopped': 'bg-slate-100 text-slate-600'}[r.status] }}">{{ {'active': 'идёт', 'done': 'завершён', 'stopped': 'остановлен'}[r.status] }}</span><span class="font-medium">{{ r.name }}</span><span class="text-xs text-slate-500">{{ r.started_at|dt("%d.%m.%Y") }}{% if r.status == "active" %} · шагов осталось: {{ r.open_steps }}{% endif %}{% if r.stop_reason %} · {{ r.stop_reason }}{% endif %}</span>
+          {% if r.status == "active" %}<form method="post" action="/scenario-runs/{{ r.id }}/stop" class="ml-auto" data-confirm="Остановить сценарий? Оставшиеся шаги удалятся."><button class="text-xs text-slate-400 hover:text-rose-600">остановить</button></form>{% endif %}</div>
+        {% else %}<p class="text-sm text-slate-400">Сценарии не запускались.</p>{% endfor %}
+        {% if scenarios_active %}
+        <form method="post" action="/scenarios/enroll" class="mt-3 flex flex-wrap gap-2"><input type="hidden" name="ids" value="{{ c.id }}">
+          <select class="input !w-auto" name="scenario_id" aria-label="Сценарий">{% for sc in scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">{{ icon("workflow", "ic-sm") }} Запустить сценарий</button></form>
+        {% endif %}
+      </section>
+
+      <section class="card p-4">
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Звонки</h2>{% if rx_chat %}<a class="text-xs text-brand-600 hover:underline" href="/inbox?chat={{ rx_chat|urlencode }}">открыть переписку →</a>{% endif %}</div>
+        <ul class="divide-y divide-slate-100 text-sm">
+          {% for r in rx_calls %}
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><span class="text-slate-500">{{ "↗" if r.direction == "outbound" else "↙" }}</span><span class="num whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m.%Y %H:%M") }}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' if r.outcome == 'talked' else 'bg-slate-100 text-slate-600 ring-slate-500/20' }}">{{ out_ru[r.outcome] or r.outcome }}</span>
+            {% if r.duration_sec %}<span class="num text-xs text-slate-500">{{ r.duration_sec // 60 }}:{{ "%02d"|format(r.duration_sec % 60) }}</span>{% endif %}
+            {% if r.operator %}<span class="text-xs text-slate-500">{{ r.operator }}</span>{% endif %}{% if r.booked %}<span class="chip !bg-emerald-50 !text-emerald-700">записан</span>{% endif %}
+            {% if r.outcome == "talked" %}<button class="ml-auto btn btn-sm" hx-get="/calls/{{ r.id|urlencode }}/transcript" hx-target="next .tr-slot" hx-swap="innerHTML">Расшифровка</button>{% endif %}
+            <div class="tr-slot w-full"></div></li>
+          {% else %}<li class="py-6 text-center text-slate-400">Звонков по этому номеру нет</li>{% endfor %}
+        </ul>
+      </section>
+
+      <section class="card p-4">
+        <h2 class="mb-2 text-sm font-semibold">Переписка</h2>
+        <div class="max-h-[28rem] space-y-1 overflow-y-auto rounded-lg bg-slate-50/70 p-3">
+          {% for m in rx_msgs %}
+          {% set d = m.sent_at|dt("%d.%m.%Y") %}
+          {% if loop.first or d != loop.previtem.sent_at|dt("%d.%m.%Y") %}<div class="py-1.5 text-center text-[11px] font-medium text-slate-400">{{ d }}</div>{% endif %}
+          <div class="flex {{ 'justify-end' if m.direction == 'outbound' else 'justify-start' }}"><div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm {{ 'rounded-br-md bg-brand-600 text-white' if m.direction == 'outbound' else 'rounded-bl-md border border-slate-200 bg-surface' }}">
+            {% if m.is_deleted %}<span class="italic opacity-70">сообщение удалено</span>{% elif m.body %}<div class="whitespace-pre-line break-words">{{ m.body }}</div>{% else %}<span class="italic opacity-70">{{ m.kind or "вложение" }}</span>{% endif %}
+            <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{{ ch_ru[m.channel] or "Чат" }} · {{ m.sent_at|dt("%H:%M") }}</div></div></div>
+          {% else %}<p class="py-6 text-center text-sm text-slate-400">Переписки нет. Она появится, когда сообщения с этим номером попадут в Retynex.</p>{% endfor %}
+        </div>
+      </section>
     </div>
 
     <!-- Оценки -->
@@ -119,21 +175,7 @@
     <!-- Собеседования -->
     <div data-pane="interviews" class="mt-4 space-y-3">
       {% for i in interviews %}
-      <div class="card p-4">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div class="font-semibold">{{ i.scheduled_at|dt }} <span class="text-sm font-normal text-slate-500">· {{ i.duration_min }} мин · {{ i.kind|iv_kind_ru }}</span></div>
-            <div class="text-sm text-slate-600">{{ i.vacancy_title or "Без вакансии" }}{% if i.location %} · {{ i.location }}{% endif %}</div>
-            {% if i.interviewer_name %}<div class="text-xs text-slate-500">Проводит: {{ i.interviewer_name }}</div>{% endif %}
-            {% if i.comment %}<div class="mt-1 text-sm text-slate-700">{{ i.comment }}</div>{% endif %}
-          </div>
-          {{ badge(i.status|iv_ru, i.status|badge_cls) }}
-        </div>
-        <form method="post" action="/interviews/{{ i.id }}/status" class="mt-3 flex flex-wrap gap-1.5">
-          {% for st in interview_statuses %}{% if st.key != i.status %}<button name="status" value="{{ st.key }}" class="btn btn-sm">{{ st.label }}</button>{% endif %}{% endfor %}
-          <button formaction="/interviews/{{ i.id }}/delete" class="btn btn-sm btn-danger" data-confirm="Удалить собеседование?">Удалить</button>
-        </form>
-      </div>
+      {% with show_cand = false, cid = c.id %}{% include "interviews/_card.html" %}{% endwith %}
       {% else %}
       <div class="card p-8 text-center text-sm text-slate-400">{{ icon("calendar-days", "ic-lg") }}<div class="mt-2">Собеседований пока нет. <button type="button" class="text-brand-600 hover:underline" data-open="iv-dlg">Назначить</button></div></div>
       {% endfor %}

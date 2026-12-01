@@ -78,14 +78,16 @@ pub async fn list(State(s): State<S>, user: User, Query(q): Query<TaskQuery>) ->
 pub struct NewTask {
     title: String,
     due: String,
+    kind: String,
 }
 
 pub async fn create(State(s): State<S>, user: User, headers: HeaderMap, Form(f): Form<NewTask>) -> Res<Redirect> {
     if let Some(title) = nonempty(&f.title) {
-        sqlx::query("INSERT INTO tasks (title, due_at, assignee_id, created_by) VALUES ($1,$2,$3,$3)")
+        sqlx::query("INSERT INTO tasks (title, due_at, assignee_id, created_by, kind) VALUES ($1,$2,$3,$3,$4)")
             .bind(title)
             .bind(parse_local(&f.due))
             .bind(user.id)
+            .bind(["call", "message", "visit"].into_iter().find(|k| *k == f.kind).unwrap_or("task"))
             .execute(&s.db)
             .await?;
     }
@@ -99,6 +101,9 @@ pub async fn toggle(State(s): State<S>, _user: User, Path(id): Path<i64>) -> Res
         .await?;
     let sql = format!("{TASK_SELECT} WHERE t.id = $1");
     let t: TaskRow = sqlx::query_as(&sql).bind(id).fetch_optional(&s.db).await?.ok_or_else(AppError::not_found)?;
+    if let (true, Some(run)) = (t.done, t.run_id) {
+        crate::scenarios::maybe_finish(&s.db, run).await;
+    }
     render(&s, "_task_row.html", context! { t })
 }
 

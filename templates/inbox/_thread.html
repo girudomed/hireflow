@@ -1,0 +1,82 @@
+{% from "_macros.html" import avatar, icon, status_select %}
+<div class="grid gap-4 2xl:grid-cols-[1fr_19rem]">
+  <section class="card flex h-[calc(100vh-11rem)] min-h-[28rem] flex-col overflow-hidden">
+    <header class="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+      {{ avatar(t.name, "h-10 w-10") }}
+      <div class="min-w-0 flex-1">
+        <a href="/candidates/{{ t.cid }}" class="block truncate font-semibold hover:text-brand-600">{{ t.name }}</a>
+        <div class="truncate text-xs text-slate-500">{{ t.channel_label }}{% if t.phone %} · <span class="num">{{ t.phone }}</span>{% endif %}{% if t.job_title %} · {{ t.job_title }}{% endif %}</div>
+      </div>
+      {% if t.unanswered %}<span class="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-medium text-rose-700">ждёт ответа: {{ t.unanswered }}</span>{% endif %}
+      <a href="/candidates/{{ t.cid }}?tab=comms" class="btn btn-sm">Карточка</a>
+    </header>
+
+    <div id="msgs" class="min-h-0 flex-1 space-y-1 overflow-y-auto bg-slate-50/70 px-4 py-3"
+         hx-get="/inbox/chat/{{ t.chat_id|urlencode }}" hx-trigger="every 45s" hx-select="#msgs > *" hx-swap="innerHTML">
+      {% for m in t.messages %}
+      {% set d = m.sent_at|dt("%d.%m.%Y") %}
+      {% if loop.first or d != loop.previtem.sent_at|dt("%d.%m.%Y") %}<div class="py-2 text-center text-[11px] font-medium text-slate-400">{{ d }}</div>{% endif %}
+      <div class="flex {{ 'justify-end' if m.direction == 'outbound' else 'justify-start' }}">
+        <div class="max-w-[78%] rounded-2xl px-3 py-1.5 text-sm {{ 'rounded-br-md bg-brand-600 text-white' if m.direction == 'outbound' else 'rounded-bl-md border border-slate-200 bg-surface text-slate-800' }}">
+          {% if m.is_deleted %}<span class="italic opacity-70">сообщение удалено</span>
+          {% elif m.body %}<div class="whitespace-pre-line break-words">{{ m.body }}</div>
+          {% else %}<span class="italic opacity-70">{{ m.kind or "вложение" }}</span>{% endif %}
+          <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{{ m.sent_at|dt("%H:%M") }}{% if m.is_edited %} · изм.{% endif %}</div>
+        </div>
+      </div>
+      {% else %}
+      <div class="py-16 text-center text-sm text-slate-400">Сообщений пока нет</div>
+      {% endfor %}
+    </div>
+
+    <div class="border-t border-slate-100 p-3" data-composer data-cid="{{ t.cid }}" data-phone="{{ t.digits }}" data-tg="{{ t.telegram }}" data-email="{{ t.email or '' }}">
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="msg-tpl" class="input !w-auto !py-1 text-sm" aria-label="Шаблон"><option value="">Шаблон…</option>{% for tp in t.templates %}<option value="{{ tp.id }}">{{ tp.name }}</option>{% endfor %}</select>
+        <span class="text-xs text-slate-400">Ответ уходит из вашего мессенджера; в историю запишется отметка. Прямая отправка из HireFlow появится, когда Retynex откроет API записи.</span>
+      </div>
+      <textarea id="msg-body" rows="2" class="input mt-2" placeholder="Текст ответа"></textarea>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" class="btn btn-sm btn-primary" data-send="wa">WhatsApp</button>
+        <button type="button" class="btn btn-sm" data-send="tg">Telegram</button>
+        <button type="button" class="btn btn-sm" data-send="viber">Viber</button>
+        <button type="button" class="btn btn-sm" data-send="mail">Почта</button>
+        <button type="button" class="btn btn-sm" data-send="copy">Копировать</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="space-y-4 2xl:h-[calc(100vh-11rem)] 2xl:overflow-y-auto">
+    <section class="card p-4 text-sm">
+      <h2 class="mb-2 text-sm font-semibold">Этап</h2>
+      {{ status_select(t.statuses, t.funnel_id, t.status_id, t.status_name, t.cid, t.app.id if t.app else none, groups, true) }}
+      <div class="mt-2 text-xs text-slate-500">{% if t.app %}{{ t.app.title }}{% else %}Без вакансии{% endif %}{% if t.owner_name %} · ведёт {{ t.owner_name }}{% endif %}</div>
+      {% if t.next_iv %}<div class="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} собеседование {{ t.next_iv.at|dt("%d.%m %H:%M") }}</div>{% endif %}
+      <div class="mt-3 flex flex-wrap gap-1.5">
+        <button type="button" class="btn btn-sm" data-tr data-cid="{{ t.cid }}" data-state="planned">{{ icon("calendar-days", "ic-sm") }} Назначить собеседование</button>
+      </div>
+      <div class="mt-2 text-xs text-slate-400">Звонков: {{ t.calls_n }}, разговоров: {{ t.talked_n }}</div>
+    </section>
+
+    {% if t.dialogs %}
+    {% set d = t.dialogs[0] %}
+    <section class="card p-4 text-sm">
+      <h2 class="mb-2 flex items-center gap-1.5 text-sm font-semibold">{{ icon("sparkles", "ic-sm") }} Разбор диалога</h2>
+      {% if d.needs_attention %}<div class="mb-2 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">Требует внимания</div>{% endif %}
+      {% if d.intent %}<div class="text-xs text-slate-500">Намерение</div><div class="mb-2">{{ d.intent }}</div>{% endif %}
+      {% if d.conclusion %}<div class="text-xs text-slate-500">Итог</div><div class="mb-2">{{ d.conclusion }}</div>{% endif %}
+      {% if d.next_action %}<div class="text-xs text-slate-500">Следующий шаг</div><div class="mb-2 font-medium">{{ d.next_action }}</div>{% endif %}
+      {% if d.deal_probability is not none %}<div class="text-xs text-slate-500">Вероятность выхода: {{ d.deal_probability }}%</div><div class="bar mt-1"><i style="width:{{ d.deal_probability }}%"></i></div>{% endif %}
+      <div class="mt-2 flex gap-3 text-xs text-slate-500">{% if d.operator_score is not none %}<span>Работа сотрудника: <b class="text-slate-700">{{ d.operator_score }}</b>/100</span>{% endif %}{% if d.operator_name %}<span>{{ d.operator_name }}</span>{% endif %}</div>
+    </section>
+    {% endif %}
+
+    <section class="card p-4 text-sm">
+      <h2 class="mb-2 text-sm font-semibold">Задачи и сценарий</h2>
+      <div id="tk">{% for tk in t.tasks[:4] %}{% if not tk.done %}<div class="flex items-start gap-1.5 py-1 text-xs {{ 'text-rose-600' if tk.due_at and tk.due_at|overdue else 'text-slate-600' }}">{{ icon("phone" if tk.kind == "call" else ("message-square" if tk.kind == "message" else "clock"), "ic-sm") }}<span>{{ tk.title }}{% if tk.due_at %} · {{ tk.due_at|dt("%d.%m %H:%M") }}{% endif %}</span></div>{% endif %}{% endfor %}</div>
+      <form hx-post="/candidates/{{ t.cid }}/tasks" hx-target="#tk" hx-swap="innerHTML" class="mt-2 flex gap-1.5"><input class="input !py-1 text-xs" name="title" placeholder="Напоминание…" required aria-label="Напоминание"><input class="input !w-auto !py-1 text-xs" type="datetime-local" name="due" aria-label="Срок"><button class="btn btn-sm">+</button></form>
+      {% if t.scenarios_active %}
+      <form method="post" action="/scenarios/enroll" class="mt-3 flex gap-1.5"><input type="hidden" name="ids" value="{{ t.cid }}"><select class="input !py-1 text-xs" name="scenario_id" aria-label="Сценарий">{% for sc in t.scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">Запустить</button></form>
+      {% endif %}
+    </section>
+  </aside>
+</div>

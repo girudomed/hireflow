@@ -52,6 +52,16 @@
   </section>
 </div>
 
+<section class="card mt-4 p-5">
+  <h2 class="font-semibold">Календарь в телефоне</h2>
+  <p class="mt-1 text-sm text-slate-500">Ваши собеседования и напоминания (в том числе звонки из сценариев) в Google/Apple/Яндекс Календаре. Добавьте ссылку как «подписку на календарь» — обновляется сама. Ссылка личная: не делитесь ей.</p>
+  <div class="mt-3 flex flex-wrap items-center gap-2">
+    <input id="ics-url" class="input min-w-0 flex-1 font-mono text-xs" readonly data-abs="{{ ics_path }}" aria-label="Ссылка на календарь">
+    <button type="button" class="btn" data-copy-from="ics-url">Копировать</button>
+    <form method="post" action="/profile/ics" data-confirm="Старая ссылка перестанет работать. Создать новую?"><button class="btn">Новая ссылка</button></form>
+  </div>
+</section>
+
 <section class="card mt-4 overflow-hidden">
   <div class="flex flex-wrap items-center justify-between gap-2 p-5 pb-3"><div><h2 class="font-semibold">Активные входы</h2><p class="text-xs text-slate-500">Если видите незнакомое устройство — завершите все сеансы и смените пароль</p></div>
     {% if sessions|length > 1 %}<form method="post" action="/profile/sessions/revoke"><button class="btn btn-sm btn-danger" data-confirm="Выйти на всех остальных устройствах?">Завершить остальные</button></form>{% endif %}</div>

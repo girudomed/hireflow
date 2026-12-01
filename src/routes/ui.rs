@@ -19,6 +19,15 @@ pub fn stale_days() -> i32 {
     std::env::var("STALE_DAYS").ok().and_then(|v| v.parse().ok()).filter(|d| *d > 0).unwrap_or(5)
 }
 
+use crate::util::tz;
+
+/// Конец сегодняшнего дня по часовому поясу отображения, в UTC.
+pub fn end_of_today() -> DateTime<Utc> {
+    use chrono::TimeZone;
+    let d = (Utc::now().with_timezone(&tz()).date_naive() + chrono::Duration::days(1)).and_hms_opt(0, 0, 0).unwrap();
+    tz().from_local_datetime(&d).single().map(|x| x.with_timezone(&Utc)).unwrap_or_else(Utc::now)
+}
+
 pub async fn counters(State(s): State<S>, user: User) -> Res<Json<serde_json::Value>> {
     let new: i64 = sqlx::query_scalar("SELECT count(*) FROM candidates WHERE NOT archived AND status_id IS NULL AND NOT viewed")
         .fetch_one(&s.db)
@@ -34,7 +43,13 @@ pub async fn counters(State(s): State<S>, user: User) -> Res<Json<serde_json::Va
     )
     .fetch_one(&s.db)
     .await?;
-    Ok(Json(json!({ "new": new, "tasks": tasks, "bell": tasks + ivs + new.min(1) })))
+    let queue: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE NOT done AND kind IN ('call','message') AND assignee_id = $1 AND due_at < $2")
+        .bind(user.id)
+        .bind(end_of_today())
+        .fetch_one(&s.db)
+        .await?;
+    let unanswered: i64 = sqlx::query_scalar("SELECT count(*) FROM rx_chats WHERE unanswered > 0").fetch_one(&s.db).await?;
+    Ok(Json(json!({ "new": new, "tasks": tasks, "queue": queue, "unanswered": unanswered, "bell": tasks + ivs + new.min(1) })))
 }
 
 #[derive(Serialize, sqlx::FromRow)]

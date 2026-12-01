@@ -20,9 +20,15 @@
   ["dashboard", "/", "Картина дня", "layout-dashboard"],
   ["candidates", "/candidates", "Соискатели", "users"],
   ["vacancies", "/vacancies", "Вакансии", "briefcase-business"],
-  ["interviews", "/interviews", "Собеседования", "calendar-days"],
+  ["interviews", "/interviews", "Календарь", "calendar-days"],
   ["tasks", "/tasks", "Напоминания", "clock"],
   ["analytics", "/analytics", "Аналитика", "chart-column"]
+] %}
+{% set nav_comm = [
+  ["inbox", "/inbox", "Сообщения", "message-square"],
+  ["queue", "/calls/queue", "Очередь звонков", "phone"],
+  ["calls", "/calls", "Звонки", "smartphone"],
+  ["outreach", "/outreach", "Обзвон и связь", "trending-up"]
 ] %}
 {% set nav_admin = [
   ["team", "/team", "Команда", "user-cog"],
@@ -50,6 +56,12 @@
       {% for item in nav_main %}
       <a href="{{ item[1] }}" class="navlink {{ 'on' if nav == item[0] else '' }}" {% if nav == item[0] %}aria-current="page"{% endif %}>{{ m.icon(item[3]) }}<span>{{ item[2] }}</span>
         {% if item[0] == "candidates" %}<span class="cnt" data-cnt="new" hidden></span>{% elif item[0] == "tasks" %}<span class="cnt" style="background:#e11d48" data-cnt="tasks" hidden></span>{% endif %}
+      </a>
+      {% endfor %}
+      <div class="navsec">Связь с кандидатами</div>
+      {% for item in nav_comm %}
+      <a href="{{ item[1] }}" class="navlink {{ 'on' if nav == item[0] else '' }}" {% if nav == item[0] %}aria-current="page"{% endif %}>{{ m.icon(item[3]) }}<span>{{ item[2] }}</span>
+        {% if item[0] == "inbox" %}<span class="cnt" style="background:#e11d48" data-cnt="unanswered" hidden></span>{% elif item[0] == "queue" %}<span class="cnt" data-cnt="queue" hidden></span>{% endif %}
       </a>
       {% endfor %}
       {% if user.role == "admin" %}
@@ -107,6 +119,7 @@
   <div class="p-2">
     <div class="flex items-center justify-between px-3 py-2"><span class="font-semibold">{{ user.name }}</span><button class="icon-btn" data-close aria-label="Закрыть">{{ m.icon("x") }}</button></div>
     {% for item in nav_main %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}
+    {% for item in nav_comm %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}
     {% if user.role == "admin" %}{% for item in nav_admin %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}{% endif %}
     <hr class="my-1 border-slate-200">
     <a class="menu-item !py-3 !text-base" href="/profile">{{ m.icon("user") }}Профиль и безопасность</a>
@@ -128,7 +141,9 @@
       <dt><span class="kbd">Ctrl</span> <span class="kbd">K</span> или <span class="kbd">/</span></dt><dd>Поиск и команды</dd>
       <dt><span class="kbd">g</span> затем <span class="kbd">c</span></dt><dd>Соискатели</dd>
       <dt><span class="kbd">g</span> затем <span class="kbd">v</span></dt><dd>Вакансии</dd>
-      <dt><span class="kbd">g</span> затем <span class="kbd">i</span></dt><dd>Собеседования</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">i</span></dt><dd>Календарь</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">m</span></dt><dd>Сообщения</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">q</span></dt><dd>Очередь звонков</dd>
       <dt><span class="kbd">g</span> затем <span class="kbd">t</span></dt><dd>Напоминания</dd>
       <dt><span class="kbd">g</span> затем <span class="kbd">d</span></dt><dd>Картина дня</dd>
       <dt><span class="kbd">n</span></dt><dd>Новый соискатель</dd>
@@ -138,5 +153,6 @@
 </dialog>
 
 <div id="toasts" role="status" aria-live="polite"></div>
+<dialog id="tr-dlg" class="w-full max-w-lg" aria-label="Смена этапа"><div id="tr-body"></div></dialog>
 </body>
 </html>

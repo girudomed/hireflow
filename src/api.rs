@@ -310,7 +310,7 @@ async fn statuses(State(s): State<S>, _a: ApiAuth) -> R {
 }
 
 async fn reasons(State(s): State<S>, _a: ApiAuth) -> R {
-    all(&s.db, "SELECT id, name FROM reject_reasons WHERE active ORDER BY sort, id").await
+    all(&s.db, "SELECT id, name FROM reject_reasons WHERE active AND kind = 'reject' ORDER BY sort, id").await
 }
 
 async fn users(State(s): State<S>, _a: ApiAuth) -> R {
@@ -774,7 +774,7 @@ async fn do_status(s: &S, cid: i64, m: &Obj, forced_app: Option<i64>) -> R {
         if !ok_ { return Err(bad("status_id not found")); }
     }
     let reason: Option<i64> = match gs(m, "reason")?.flatten() {
-        Some(r) => sqlx::query_scalar("SELECT id FROM reject_reasons WHERE lower(name) = lower($1) LIMIT 1").bind(r).fetch_optional(&s.db).await?,
+        Some(r) => sqlx::query_scalar("SELECT id FROM reject_reasons WHERE lower(name) = lower($1) AND kind = 'reject' LIMIT 1").bind(r).fetch_optional(&s.db).await?,
         None => gi(m, "reason_id")?.flatten(),
     };
     funnel::apply_status(&s.db, None, cid, app_id, status_id, reason, gs(m, "comment")?.flatten()).await?;

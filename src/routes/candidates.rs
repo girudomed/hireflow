@@ -46,6 +46,37 @@ pub struct CandFilter {
     pub dir: String,
     #[serde(deserialize_with = "opt_i64")]
     pub page: Option<i64>,
+    // ── расширенные фильтры ──
+    /// группа статуса: work | final | reserve | reject
+    pub grp: String,
+    #[serde(deserialize_with = "opt_i64")]
+    pub rating: Option<i64>,
+    #[serde(deserialize_with = "opt_i64")]
+    pub sal_from: Option<i64>,
+    #[serde(deserialize_with = "opt_i64")]
+    pub sal_to: Option<i64>,
+    #[serde(deserialize_with = "opt_i64")]
+    pub age_from: Option<i64>,
+    #[serde(deserialize_with = "opt_i64")]
+    pub age_to: Option<i64>,
+    /// создан с / по (YYYY-MM-DD)
+    pub from: String,
+    pub to: String,
+    /// «молчит»: без контактов N дней (0 — вообще не было)
+    #[serde(deserialize_with = "opt_i64")]
+    pub silent: Option<i64>,
+    /// собеседование: upcoming | today | unconfirmed | no_show | done | none
+    pub iv: String,
+    /// напоминания: overdue | today | none
+    pub task: String,
+    pub consent: String,
+    /// есть контакт: phone | email | telegram | nophone
+    pub has: String,
+    /// отображение: list (по умолчанию) | board
+    pub mode: String,
+    /// воронка для канбана
+    #[serde(deserialize_with = "opt_i64")]
+    pub funnel: Option<i64>,
 }
 
 impl CandFilter {
@@ -65,6 +96,21 @@ impl CandFilter {
             ("sort", self.sort.clone()),
             ("dir", self.dir.clone()),
             ("page", self.page.map(|x| x.to_string()).unwrap_or_default()),
+            ("grp", self.grp.clone()),
+            ("rating", self.rating.map(|x| x.to_string()).unwrap_or_default()),
+            ("sal_from", self.sal_from.map(|x| x.to_string()).unwrap_or_default()),
+            ("sal_to", self.sal_to.map(|x| x.to_string()).unwrap_or_default()),
+            ("age_from", self.age_from.map(|x| x.to_string()).unwrap_or_default()),
+            ("age_to", self.age_to.map(|x| x.to_string()).unwrap_or_default()),
+            ("from", self.from.clone()),
+            ("to", self.to.clone()),
+            ("silent", self.silent.map(|x| x.to_string()).unwrap_or_default()),
+            ("iv", self.iv.clone()),
+            ("task", self.task.clone()),
+            ("consent", self.consent.clone()),
+            ("has", self.has.clone()),
+            ("mode", self.mode.clone()),
+            ("funnel", self.funnel.map(|x| x.to_string()).unwrap_or_default()),
         ] {
             if !val.is_empty() {
                 v.push((k.to_string(), val));
@@ -85,9 +131,9 @@ impl CandFilter {
     }
 }
 
-const FROM_CANDS: &str = " FROM candidates c LEFT JOIN statuses s ON s.id = c.status_id LEFT JOIN users u ON u.id = c.owner_id";
+pub const FROM_CANDS: &str = " FROM candidates c LEFT JOIN statuses s ON s.id = c.status_id LEFT JOIN users u ON u.id = c.owner_id";
 
-fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
+pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
     qb.push(" WHERE c.archived = ").push_bind(f.archived == "1");
     for w in f.q.split_whitespace() {
         qb.push(" AND c.search LIKE ").push_bind(format!("%{}%", like_escape(&w.to_lowercase())));
@@ -141,6 +187,104 @@ fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
         }
         _ => {}
     }
+    if ["work", "final", "reserve", "reject"].contains(&f.grp.as_str()) {
+        qb.push(" AND s.grp = ").push_bind(f.grp.clone());
+    }
+    if let Some(r) = f.rating.filter(|r| *r > 0) {
+        qb.push(" AND c.rating >= ").push_bind(r as i32);
+    }
+    if let Some(v) = f.sal_from {
+        qb.push(" AND c.salary_expectation >= ").push_bind(v as i32);
+    }
+    if let Some(v) = f.sal_to {
+        qb.push(" AND c.salary_expectation <= ").push_bind(v as i32);
+    }
+    if let Some(v) = f.age_from {
+        qb.push(" AND c.birth_date <= (now()::date - make_interval(years => ").push_bind(v as i32).push("))");
+    }
+    if let Some(v) = f.age_to {
+        qb.push(" AND c.birth_date > (now()::date - make_interval(years => ").push_bind(v as i32 + 1).push("))");
+    }
+    if let Some(d) = parse_local(&format!("{}T00:00", f.from.trim())) {
+        qb.push(" AND c.created_at >= ").push_bind(d);
+    }
+    if let Some(d) = parse_local(&format!("{}T00:00", f.to.trim())) {
+        qb.push(" AND c.created_at < ").push_bind(d + chrono::Duration::days(1));
+    }
+    if let Some(n) = f.silent {
+        if n <= 0 {
+            qb.push(" AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting'))");
+        } else {
+            qb.push(" AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting') AND a.occurred_at > now() - make_interval(days => ")
+                .push_bind(n as i32)
+                .push("))");
+        }
+    }
+    let (day_start, day_end) = today_range();
+    match f.iv.as_str() {
+        "upcoming" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id AND i.scheduled_at >= now() AND i.status IN ('planned','confirmed','rescheduled'))");
+        }
+        "today" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id AND i.status IN ('planned','confirmed','rescheduled') AND i.scheduled_at >= ")
+                .push_bind(day_start)
+                .push(" AND i.scheduled_at < ")
+                .push_bind(day_end)
+                .push(")");
+        }
+        "unconfirmed" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id AND i.status IN ('planned','rescheduled') AND i.scheduled_at >= now() AND i.scheduled_at < now() + interval '3 days')");
+        }
+        "no_show" | "done" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id AND i.status = ").push_bind(f.iv.clone()).push(")");
+        }
+        "none" => {
+            qb.push(" AND NOT EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id)");
+        }
+        _ => {}
+    }
+    match f.task.as_str() {
+        "overdue" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done AND t.due_at < now())");
+        }
+        "today" => {
+            qb.push(" AND EXISTS (SELECT 1 FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done AND t.due_at >= ")
+                .push_bind(day_start)
+                .push(" AND t.due_at < ")
+                .push_bind(day_end)
+                .push(")");
+        }
+        "none" => {
+            qb.push(" AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done)");
+        }
+        _ => {}
+    }
+    if ["none", "requested", "given"].contains(&f.consent.as_str()) {
+        qb.push(" AND c.consent = ").push_bind(f.consent.clone());
+    }
+    match f.has.as_str() {
+        "phone" => {
+            qb.push(" AND COALESCE(c.phone, '') <> ''");
+        }
+        "email" => {
+            qb.push(" AND COALESCE(c.email, '') <> ''");
+        }
+        "telegram" => {
+            qb.push(" AND COALESCE(c.telegram, '') <> ''");
+        }
+        "nophone" => {
+            qb.push(" AND COALESCE(c.phone, '') = ''");
+        }
+        _ => {}
+    }
+}
+
+/// Границы «сегодня» по часовому поясу отображения, в UTC.
+fn today_range() -> (DateTime<Utc>, DateTime<Utc>) {
+    use chrono::TimeZone;
+    let d = Utc::now().with_timezone(&tz()).date_naive().and_hms_opt(0, 0, 0).unwrap();
+    let start = tz().from_local_datetime(&d).single().map(|x| x.with_timezone(&Utc)).unwrap_or_else(Utc::now);
+    (start, start + chrono::Duration::days(1))
 }
 
 fn push_order(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
@@ -166,7 +310,9 @@ const LIST_SELECT: &str = "SELECT c.id, c.full_name, c.birth_date, c.email, c.ph
     c.status_id, s.name AS status_name, s.color AS status_color, s.grp AS status_grp, u.name AS owner_name, \
     (SELECT max(a.occurred_at) FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting')) AS last_contact, \
     (SELECT min(t.due_at) FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done) AS next_task, \
-    (SELECT v.title FROM applications ap JOIN vacancies v ON v.id = ap.vacancy_id WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS vacancy_title";
+    (SELECT v.title FROM applications ap JOIN vacancies v ON v.id = ap.vacancy_id WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS vacancy_title, \
+    (SELECT ap.id FROM applications ap WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS app_id, \
+    (SELECT min(i.scheduled_at) FROM interviews i WHERE i.candidate_id = c.id AND i.status IN ('planned','confirmed','rescheduled') AND i.scheduled_at >= now()) AS next_interview";
 
 #[derive(Serialize, FromRow)]
 pub struct CandidateRow {
@@ -196,7 +342,47 @@ pub struct CandidateRow {
     last_contact: Option<DateTime<Utc>>,
     next_task: Option<DateTime<Utc>>,
     vacancy_title: Option<String>,
+    app_id: Option<i64>,
+    next_interview: Option<DateTime<Utc>>,
 }
+
+#[derive(Serialize)]
+struct BoardCol {
+    id: Option<i64>,
+    name: String,
+    color: String,
+    grp: String,
+    total: i64,
+    cards: Vec<CandidateRow>,
+}
+
+#[derive(Serialize, FromRow)]
+struct SavedView {
+    id: i64,
+    name: String,
+    qs: String,
+    shared: bool,
+    user_id: i64,
+}
+
+const BOARD_PER_COL: i64 = 40;
+
+fn ru_label(pairs: &[(&str, &str)], key: &str) -> String {
+    pairs.iter().find(|(k, _)| *k == key).map(|(_, l)| l.to_string()).unwrap_or_else(|| key.to_string())
+}
+
+const IV_FILTERS: &[(&str, &str)] = &[
+    ("upcoming", "Есть будущее собеседование"),
+    ("today", "Собеседование сегодня"),
+    ("unconfirmed", "Не подтвердили (ближайшие 3 дня)"),
+    ("no_show", "Не приходили"),
+    ("done", "Собеседование проведено"),
+    ("none", "Собеседований не было"),
+];
+const TASK_FILTERS: &[(&str, &str)] = &[("overdue", "Просрочены напоминания"), ("today", "Напоминания на сегодня"), ("none", "Нет следующего шага")];
+const HAS_FILTERS: &[(&str, &str)] = &[("phone", "Есть телефон"), ("email", "Есть email"), ("telegram", "Есть Telegram"), ("nophone", "Нет телефона")];
+const CONSENT_FILTERS: &[(&str, &str)] = &[("none", "Согласия нет"), ("requested", "Согласие запрошено"), ("given", "Согласие получено")];
+const GRP_FILTERS: &[(&str, &str)] = &[("work", "В работе"), ("final", "Финальные"), ("reserve", "Резерв"), ("reject", "Отказ")];
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct VacLite {
@@ -252,6 +438,84 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
     let dfunnel = funnel::default_funnel(&s.db).await?;
     let vacancies = open_vacancies(&s.db).await?;
     let reasons = load_reasons(&s.db).await?;
+    let owners = load_users(&s.db).await?;
+    let board = f.mode == "board";
+
+    // чипы активных фильтров: клик убирает фильтр
+    let mut chips: Vec<serde_json::Value> = Vec::new();
+    {
+        let mut add = |label: String, keys: &[&str]| {
+            let over: Vec<(&str, &str)> = keys.iter().map(|k| (*k, "")).chain([("page", "")]).collect();
+            chips.push(serde_json::json!({ "label": label, "href": format!("/candidates?{}", f.qs_with(&over)) }));
+        };
+        if !f.q.trim().is_empty() { add(format!("Поиск: {}", f.q.trim()), &["q"]); }
+        if let Some(v) = f.vacancy { add(format!("Вакансия: {}", vacancies.iter().find(|x| x.id == v).map(|x| x.title.clone()).unwrap_or_default()), &["vacancy"]); }
+        if !f.source.is_empty() { add(format!("Источник: {}", f.source), &["source"]); }
+        if !f.city.is_empty() { add(format!("Город: {}", f.city), &["city"]); }
+        if !f.exp.is_empty() { add(format!("Стаж: {}", ru_label(EXPERIENCES, &f.exp)), &["exp"]); }
+        if !f.tag.is_empty() { add(format!("#{}", f.tag), &["tag"]); }
+        if let Some(o) = f.owner { add(format!("Ведёт: {}", owners.iter().find(|u| u.id == o).map(|u| u.name.clone()).unwrap_or_default()), &["owner"]); }
+        if !f.grp.is_empty() { add(format!("Группа: {}", ru_label(GRP_FILTERS, &f.grp)), &["grp"]); }
+        if let Some(r) = f.rating.filter(|r| *r > 0) { add(format!("Оценка ≥ {r}★"), &["rating"]); }
+        if f.sal_from.is_some() || f.sal_to.is_some() {
+            add(format!("Ожидания: {}–{} ₽", f.sal_from.map(|x| x.to_string()).unwrap_or_default(), f.sal_to.map(|x| x.to_string()).unwrap_or_default()), &["sal_from", "sal_to"]);
+        }
+        if f.age_from.is_some() || f.age_to.is_some() {
+            add(format!("Возраст: {}–{}", f.age_from.map(|x| x.to_string()).unwrap_or_default(), f.age_to.map(|x| x.to_string()).unwrap_or_default()), &["age_from", "age_to"]);
+        }
+        if !f.from.is_empty() || !f.to.is_empty() { add(format!("Добавлены: {} — {}", f.from, f.to), &["from", "to"]); }
+        if let Some(n) = f.silent { add(if n <= 0 { "Контактов не было".to_string() } else { format!("Молчит {n}+ дн.") }, &["silent"]); }
+        if !f.iv.is_empty() { add(ru_label(IV_FILTERS, &f.iv), &["iv"]); }
+        if !f.task.is_empty() { add(ru_label(TASK_FILTERS, &f.task), &["task"]); }
+        if !f.consent.is_empty() { add(ru_label(CONSENT_FILTERS, &f.consent), &["consent"]); }
+        if !f.has.is_empty() { add(ru_label(HAS_FILTERS, &f.has), &["has"]); }
+        if f.archived == "1" { add("Архив".to_string(), &["archived"]); }
+        if !f.view.is_empty() { add(ru_label(&[("mine", "Мои"), ("stale", "Без движения"), ("overdue", "Просрочены напоминания"), ("nocontact", "Ещё не общались")], &f.view), &["view"]); }
+    }
+    let list_href = format!("/candidates?{}", f.qs_with(&[("mode", ""), ("page", "")]));
+    let board_href = format!("/candidates?{}", f.qs_with(&[("mode", "board"), ("page", ""), ("st", "")]));
+    let current_qs = f.qs_with(&[("page", "")]);
+    let views: Vec<SavedView> = sqlx::query_as("SELECT id, name, qs, shared, user_id FROM saved_views WHERE user_id = $1 OR shared ORDER BY name")
+        .bind(user.id)
+        .fetch_all(&s.db)
+        .await?;
+    let funnels = crate::routes::load_funnels(&s.db).await?;
+    let scenarios_active: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM scenarios WHERE active ORDER BY id").fetch_all(&s.db).await?;
+    let board_funnel = f.funnel.unwrap_or(dfunnel);
+    let funnel_links: Vec<serde_json::Value> = funnels
+        .iter()
+        .map(|fu| serde_json::json!({ "id": fu.id, "name": fu.name, "href": format!("/candidates?{}", f.qs_with(&[("mode", "board"), ("funnel", &fu.id.to_string()), ("st", ""), ("page", "")])) }))
+        .collect();
+
+    // канбан: колонки = статусы воронки, карточки = соискатели (по последнему отклику), до 40 в колонке
+    let columns: Vec<BoardCol> = if board {
+        let mut bf = f.clone();
+        bf.st = String::new();
+        let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT * FROM ({LIST_SELECT}, row_number() OVER (PARTITION BY c.status_id ORDER BY c.updated_at DESC, c.id DESC) AS rn"));
+        qb.push(FROM_CANDS);
+        push_filters(&mut qb, &bf);
+        qb.push(" AND (c.status_id IS NULL OR s.funnel_id = ").push_bind(board_funnel).push(")) t WHERE rn <= ").push_bind(BOARD_PER_COL);
+        qb.push(" ORDER BY updated_at DESC");
+        let cards: Vec<CandidateRow> = qb.build_query_as().fetch_all(&s.db).await?;
+        let mut cq = QueryBuilder::<Postgres>::new("SELECT c.status_id, count(*)");
+        cq.push(FROM_CANDS);
+        push_filters(&mut cq, &bf);
+        cq.push(" AND (c.status_id IS NULL OR s.funnel_id = ").push_bind(board_funnel).push(") GROUP BY c.status_id");
+        let counts: Vec<(Option<i64>, i64)> = cq.build_query_as().fetch_all(&s.db).await?;
+        let total_of = |id: Option<i64>| counts.iter().find(|(k, _)| *k == id).map(|(_, n)| *n).unwrap_or(0);
+        let mut cols = vec![BoardCol { id: None, name: "Новые".into(), color: "emerald".into(), grp: "work".into(), total: total_of(None), cards: Vec::new() }];
+        for st in statuses.iter().filter(|x| x.funnel_id == board_funnel) {
+            cols.push(BoardCol { id: Some(st.id), name: st.name.clone(), color: st.color.clone(), grp: st.grp.clone(), total: total_of(Some(st.id)), cards: Vec::new() });
+        }
+        for c in cards {
+            if let Some(col) = cols.iter_mut().find(|x| x.id == c.status_id) {
+                col.cards.push(c);
+            }
+        }
+        cols
+    } else {
+        Vec::new()
+    };
 
     // вкладки-статусы со счётчиками (глобальные, не зависят от других фильтров)
     let (n_all, n_new, n_none): (i64, i64, i64) = sqlx::query_as(
@@ -271,25 +535,31 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         tabs.iter().map(|t| (t.name.clone(), tab_href(&t.name))).collect();
     let (href_all, href_new, href_none) = (tab_href(""), tab_href("_new"), tab_href("_none"));
 
+    let board_total: i64 = columns.iter().map(|c| c.total).sum();
     let ctx = context! {
         user, nav => "candidates", rows, total, page, pages, f, sorts, qs_base, export_url, htmx,
         statuses, dfunnel, vacancies, reasons, tabs, tab_links, n_all, n_new, n_none,
-        href_all, href_new, href_none,
+        href_all, href_new, href_none, board, columns, board_total, board_funnel, per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active,
     };
     if htmx {
-        return render(&s, "candidates/_table.html", ctx);
+        return render(&s, if board { "candidates/_board.html" } else { "candidates/_table.html" }, ctx);
     }
     let sources = distinct(&s.db, "SELECT DISTINCT source FROM candidates WHERE source IS NOT NULL AND source <> '' ORDER BY 1").await?;
     let cities = distinct(&s.db, "SELECT DISTINCT city FROM candidates WHERE city IS NOT NULL AND city <> '' ORDER BY 1").await?;
     let tags = distinct(&s.db, "SELECT t FROM (SELECT DISTINCT unnest(tags) AS t FROM candidates) x ORDER BY t").await?;
-    let owners = load_users(&s.db).await?;
     render(
         &s,
         "candidates/list.html",
         context! {
             user, nav => "candidates", rows, total, page, pages, f, sorts, qs_base, export_url, htmx,
             statuses, dfunnel, vacancies, reasons, tabs, tab_links, n_all, n_new, n_none,
-            href_all, href_new, href_none, sources, cities, tags, owners,
+            href_all, href_new, href_none, sources, cities, tags, owners, board, columns, board_total, board_funnel,
+            per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active, list_href, board_href, current_qs, views, funnels,
+            iv_filters => IV_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
+            task_filters => TASK_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
+            has_filters => HAS_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
+            consent_filters => CONSENT_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
+            grp_filters => GRP_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
         },
     )
 }
@@ -715,8 +985,17 @@ struct InterviewRow {
     location: Option<String>,
     status: String,
     comment: Option<String>,
+    vacancy_id: Option<i64>,
     vacancy_title: Option<String>,
     interviewer_name: Option<String>,
+    reason: Option<String>,
+    initiator: Option<String>,
+    outcome: Option<String>,
+    result_comment: Option<String>,
+    confirmed_at: Option<DateTime<Utc>>,
+    confirmed_via: Option<String>,
+    reschedule_count: i32,
+    log: serde_json::Value,
 }
 
 #[derive(Serialize, FromRow)]
@@ -786,9 +1065,10 @@ pub async fn show(State(s): State<S>, user: User, Path(id): Path<i64>, Query(q):
     .fetch_all(db)
     .await?;
     let interviews: Vec<InterviewRow> = sqlx::query_as(
-        "SELECT i.id, i.scheduled_at, i.duration_min, i.kind, i.location, i.status, i.comment, v.title AS vacancy_title, \
-         u.name AS interviewer_name FROM interviews i LEFT JOIN vacancies v ON v.id = i.vacancy_id \
-         LEFT JOIN users u ON u.id = i.interviewer_id WHERE i.candidate_id = $1 ORDER BY i.scheduled_at DESC",
+        &format!("SELECT i.id, i.scheduled_at, i.duration_min, i.kind, i.location, i.status, i.comment, i.vacancy_id, v.title AS vacancy_title, \
+         u.name AS interviewer_name, {}, rr.name AS reason FROM interviews i LEFT JOIN vacancies v ON v.id = i.vacancy_id \
+         LEFT JOIN users u ON u.id = i.interviewer_id LEFT JOIN reject_reasons rr ON rr.id = i.reason_id \
+         WHERE i.candidate_id = $1 ORDER BY i.scheduled_at DESC", crate::transition::IV_EXTRA),
     )
     .bind(id)
     .fetch_all(db)
@@ -833,7 +1113,38 @@ pub async fn show(State(s): State<S>, user: User, Path(id): Path<i64>, Query(q):
     .bind(id)
     .fetch_one(db)
     .await?;
-    let tab = if ["interviews", "notes", "history", "fields", "files", "offers", "scores"].contains(&q.tab.as_str()) {
+    let rx_msgs: serde_json::Value = sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(t ORDER BY t.sent_at), '[]'::jsonb) FROM (SELECT m.direction, m.body, m.kind, m.sent_at, m.is_deleted, ch.channel FROM rx_messages m JOIN rx_chats ch ON ch.id = m.chat_id \
+         WHERE m.candidate_id = $1 ORDER BY m.sent_at DESC LIMIT 60) t",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    let rx_calls: serde_json::Value = sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(t ORDER BY t.started_at DESC), '[]'::jsonb) FROM (SELECT rc.id, rc.direction, rc.outcome, rc.started_at, rc.duration_sec, rc.booked, rc.category, rc.score, \
+           COALESCE((SELECT u.name FROM rx_operators o JOIN users u ON u.id = o.user_id WHERE o.id = rc.operator_id), (SELECT o.name FROM rx_operators o WHERE o.id = rc.operator_id)) AS operator \
+         FROM rx_calls rc WHERE rc.candidate_id = $1 ORDER BY rc.started_at DESC LIMIT 30) t",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    let rx_dialog: serde_json::Value = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT to_jsonb(d) FROM (SELECT intent, conclusion, next_action, deal_probability, operator_score, needs_attention, operator_name FROM rx_dialogs WHERE candidate_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 1) d), 'null'::jsonb)",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    let rx_chat: Option<String> = sqlx::query_scalar("SELECT id FROM rx_chats WHERE candidate_id = $1 ORDER BY last_message_at DESC NULLS LAST LIMIT 1").bind(id).fetch_optional(db).await?;
+    let runs: serde_json::Value = sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(t ORDER BY t.started_at DESC), '[]'::jsonb) FROM (SELECT r.id, s.name, r.status, r.stop_reason, r.started_at, (SELECT count(*) FROM tasks k WHERE k.run_id = r.id AND NOT k.done) AS open_steps \
+         FROM scenario_runs r JOIN scenarios s ON s.id = r.scenario_id WHERE r.candidate_id = $1 ORDER BY r.started_at DESC LIMIT 5) t",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    let scenarios_active: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM scenarios WHERE active ORDER BY id").fetch_all(db).await?;
+    let rx_count = rx_msgs.as_array().map(|a| a.len()).unwrap_or(0) + rx_calls.as_array().map(|a| a.len()).unwrap_or(0);
+    let tab = if ["interviews", "notes", "history", "fields", "files", "offers", "scores", "comms"].contains(&q.tab.as_str()) {
         q.tab
     } else {
         "interviews".to_string()
@@ -843,7 +1154,7 @@ pub async fn show(State(s): State<S>, user: User, Path(id): Path<i64>, Query(q):
         "candidates/show.html",
         context! {
             user, nav => "candidates", c, timeline, notes, tasks, apps, interviews, offers, files, fields, statuses,
-            cand_funnel, free, reasons, users, vacancies, tab, templates, scorecards,
+            cand_funnel, free, reasons, users, vacancies, tab, templates, scorecards, rx_msgs, rx_calls, rx_dialog, rx_chat, runs, scenarios_active, rx_count,
         },
     )
 }
@@ -914,15 +1225,17 @@ pub async fn delete_activity(State(s): State<S>, _user: User, Path(id): Path<i64
 pub struct TaskForm {
     title: String,
     due: String,
+    kind: String,
 }
 
 pub async fn add_task(State(s): State<S>, user: User, Path(id): Path<i64>, Form(f): Form<TaskForm>) -> Res<Html<String>> {
     if let Some(title) = nonempty(&f.title) {
-        sqlx::query("INSERT INTO tasks (title, due_at, assignee_id, candidate_id, created_by) VALUES ($1,$2,$3,$4,$3)")
+        sqlx::query("INSERT INTO tasks (title, due_at, assignee_id, candidate_id, created_by, kind) VALUES ($1,$2,$3,$4,$3,$5)")
             .bind(title)
             .bind(parse_local(&f.due))
             .bind(user.id)
             .bind(id)
+            .bind(["call", "message", "visit"].into_iter().find(|k| *k == f.kind).unwrap_or("task"))
             .execute(&s.db)
             .await?;
     }
@@ -1005,5 +1318,35 @@ pub async fn bulk(State(s): State<S>, user: User, headers: HeaderMap, MultiForm(
             _ => {}
         }
     }
+    Ok(back(&headers, "/candidates"))
+}
+
+
+// ───────────────────────── сохранённые виды ─────────────────────────
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ViewForm {
+    name: String,
+    qs: String,
+    shared: String,
+}
+
+pub async fn create_view(State(s): State<S>, user: User, Form(f): Form<ViewForm>) -> Res<Redirect> {
+    let qs = f.qs.trim().trim_start_matches('?').to_string();
+    if let Some(name) = nonempty(&f.name) {
+        sqlx::query("INSERT INTO saved_views (user_id, name, qs, shared) VALUES ($1,$2,$3,$4)")
+            .bind(user.id)
+            .bind(name)
+            .bind(&qs)
+            .bind(f.shared == "1" && user.is_admin())
+            .execute(&s.db)
+            .await?;
+    }
+    Ok(Redirect::to(&format!("/candidates?{qs}")))
+}
+
+pub async fn delete_view(State(s): State<S>, user: User, headers: HeaderMap, Path(id): Path<i64>) -> Res<Redirect> {
+    sqlx::query("DELETE FROM saved_views WHERE id = $1 AND (user_id = $2 OR $3)").bind(id).bind(user.id).bind(user.is_admin()).execute(&s.db).await?;
     Ok(back(&headers, "/candidates"))
 }

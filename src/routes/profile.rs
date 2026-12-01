@@ -73,7 +73,8 @@ async fn show(s: &S, user: User, jar: &CookieJar, setup: Option<Setup>, recovery
         .iter()
         .map(|x| serde_json::json!({ "id": &x.token[..12.min(x.token.len())], "current": x.token == cur, "ip": x.ip, "ua": short_ua(x.ua.as_deref().unwrap_or("")), "created_at": x.created_at, "last_seen": x.last_seen }))
         .collect();
-    render(s, "profile.html", context! { user, nav => "profile", me, sessions => sess, setup, recovery, error, ok })
+    let ics_path = format!("/calendar.ics?token={}", crate::routes::calendar::token_for(s, user.id).await?);
+    render(s, "profile.html", context! { user, nav => "profile", me, sessions => sess, setup, recovery, error, ok, ics_path })
 }
 
 fn short_ua(ua: &str) -> String {

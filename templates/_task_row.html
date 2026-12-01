@@ -2,10 +2,11 @@
   <button class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border text-xs {{ 'border-emerald-500 bg-emerald-500 text-white' if t.done else 'border-slate-300 hover:border-brand-500' }}"
           hx-post="/tasks/{{ t.id }}/toggle" hx-target="#task-{{ t.id }}" hx-swap="outerHTML" title="Выполнено / вернуть">{% if t.done %}✓{% endif %}</button>
   <div class="min-w-0 flex-1">
-    <div class="text-sm {{ 'text-slate-400 line-through' if t.done else '' }}">{{ t.title }}</div>
+    <div class="text-sm {{ 'text-slate-400 line-through' if t.done else '' }}">{% if t.kind == "call" %}<span class="mr-1 text-indigo-600" title="Звонок">☎</span>{% elif t.kind == "message" %}<span class="mr-1 text-sky-600" title="Сообщение">✉</span>{% endif %}{{ t.title }}{% if t.outcome %} <span class="text-xs text-slate-400">· {{ t.outcome }}</span>{% endif %}</div>
     <div class="text-xs {{ 'text-rose-600 font-medium' if (not t.done and t.due_at and t.due_at|overdue) else 'text-slate-500' }}">
       {% if t.due_at %}{{ t.due_at|dt }}{% else %}без срока{% endif %}
       {% if t.candidate_name %} · <a class="hover:underline" href="/candidates/{{ t.candidate_id }}">{{ t.candidate_name }}</a>{% endif %}
+      {% if t.kind == "call" and t.candidate_phone and not t.done %} · <a class="num text-brand-600 hover:underline" href="tel:{{ t.candidate_phone }}">{{ t.candidate_phone }}</a>{% endif %}
     </div>
   </div>
   <button class="text-slate-300 opacity-0 hover:text-rose-600 group-hover:opacity-100" title="Удалить задачу"

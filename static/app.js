@@ -63,18 +63,81 @@ function updateBulk() {
   if (cnt) cnt.textContent = n;
 }
 
-// ───────── смена статуса ─────────
-let pendingReject = null;
+// ───────── смена этапа: единый диалог с вопросами (/ui/transition) ─────────
+let trCtx = null;
 
-async function postStatus(ctx, reason, comment) {
-  const body = new URLSearchParams({
-    status_id: ctx.status || '', application_id: ctx.app || '', reason_id: reason || '', comment: comment || '',
-  });
-  const r = await fetch(`/candidates/${ctx.cid}/status`, { method: 'POST', body });
-  if (!r.ok || r.redirected) throw new Error('status failed');
+async function openTransition(ctx) {
+  trCtx = ctx;
+  const q = new URLSearchParams({ cid: ctx.cid });
+  if (ctx.app) q.set('application_id', ctx.app);
+  if (ctx.status) q.set('status_id', ctx.status);
+  if (ctx.state) q.set('state', ctx.state);
+  if (ctx.interview) q.set('interview_id', ctx.interview);
+  try {
+    const r = await fetch('/ui/transition?' + q);
+    if (!r.ok) throw new Error('form');
+    document.getElementById('tr-body').innerHTML = await r.text();
+    const dlg = document.getElementById('tr-dlg');
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector('input[type=datetime-local], select[name=reason_id], textarea')?.focus();
+  } catch (_) {
+    trRevert();
+    toast('Не удалось открыть форму', true);
+  }
 }
 
-document.addEventListener('change', async (e) => {
+// закрыли диалог без сохранения: вернуть выпадающий список / карточку на место
+function trRevert() {
+  const c = trCtx;
+  trCtx = null;
+  if (!c) return;
+  if (c.sel) c.sel.value = c.sel.dataset.prev || '';
+  else if (c.revert) c.revert();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('tr-dlg')?.addEventListener('close', trRevert);
+});
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tr-cancel]')) { document.getElementById('tr-dlg')?.close(); return; }
+  const b = e.target.closest('[data-tr]');
+  if (b) openTransition({ cid: b.dataset.cid, state: b.dataset.state, interview: b.dataset.interview, app: b.dataset.app, reload: true });
+});
+
+document.addEventListener('submit', async (e) => {
+  const form = e.target.closest('form.tr-form');
+  if (!form) return;
+  e.preventDefault();
+  const err = form.querySelector('.tr-error');
+  err.classList.add('hidden');
+  const empty = [...form.querySelectorAll('[required]')].find((el) => !el.value);
+  if (empty) {
+    err.textContent = 'Заполните обязательное поле: ' + (empty.closest('label')?.querySelector('.label')?.textContent.replace('*', '').trim() || '');
+    err.classList.remove('hidden');
+    empty.focus();
+    return;
+  }
+  const btn = form.querySelector('button:not([type=button])');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(`/candidates/${form.dataset.cid}/transition`, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+    if (r.status === 422) { err.textContent = await r.text(); err.classList.remove('hidden'); return; }
+    if (!r.ok || r.redirected) throw new Error('save');
+    const c = trCtx;
+    trCtx = null;
+    document.getElementById('tr-dlg').close();
+    toast('Сохранено');
+    if (c && c.sel && !c.reload) { c.sel.dataset.prev = c.sel.value; loadCounters(); } else location.reload();
+  } catch (_) {
+    err.textContent = 'Не удалось сохранить. Проверьте связь и повторите.';
+    err.classList.remove('hidden');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.addEventListener('change', (e) => {
   if (e.target.id === 'check-all') {
     document.querySelectorAll('.row-check').forEach((c) => (c.checked = e.target.checked));
   }
@@ -82,50 +145,7 @@ document.addEventListener('change', async (e) => {
 
   const sel = e.target.closest('select.js-status');
   if (!sel) return;
-  const opt = sel.selectedOptions[0];
-  const ctx = { cid: sel.dataset.cid, app: sel.dataset.app, status: sel.value, sel, reload: sel.dataset.reload === '1' };
-  if (opt && opt.dataset.grp === 'reject') {
-    pendingReject = ctx;
-    document.getElementById('reject-dlg')?.showModal();
-    return;
-  }
-  try {
-    await postStatus(ctx);
-    sel.dataset.prev = sel.value;
-    toast('Статус изменён');
-    loadCounters();
-    if (ctx.reload) location.reload();
-  } catch (_) {
-    sel.value = sel.dataset.prev || '';
-    toast('Не удалось сохранить статус', true);
-  }
-});
-
-document.addEventListener('submit', async (e) => {
-  if (e.target.id !== 'reject-form') return;
-  e.preventDefault();
-  const ctx = pendingReject;
-  if (!ctx) return;
-  const fd = new FormData(e.target);
-  try {
-    await postStatus(ctx, fd.get('reason_id'), fd.get('comment'));
-    document.getElementById('reject-dlg').close();
-    e.target.reset();
-    pendingReject = null;
-    if (ctx.sel && !ctx.reload) { ctx.sel.dataset.prev = ctx.sel.value; toast('Отказ сохранён'); }
-    else location.reload();
-  } catch (_) {
-    toast('Не удалось сохранить', true);
-  }
-});
-
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('[data-reject-cancel]')) return;
-  document.getElementById('reject-dlg')?.close();
-  const ctx = pendingReject;
-  pendingReject = null;
-  if (ctx?.sel) ctx.sel.value = ctx.sel.dataset.prev || '';
-  else if (ctx) location.reload(); // карточка вернулась на место
+  openTransition({ cid: sel.dataset.cid, app: sel.dataset.app, status: sel.value, sel, reload: sel.dataset.reload === '1' });
 });
 
 // ───────── канбан ─────────
@@ -138,16 +158,16 @@ function onEnd(evt) {
   const to = evt.to;
   refreshCount(evt.from);
   refreshCount(to);
-  if (to.dataset.grp === 'reject' && evt.from !== to) {
-    pendingReject = { cid: evt.item.dataset.cid, app: evt.item.dataset.app, status: to.dataset.col, reload: true };
-    document.getElementById('reject-dlg')?.showModal();
+  if (evt.from !== to) {
+    // перенос в другой этап — всегда через диалог (даты, причины, итоги); отмена вернёт карточку на место
+    openTransition({ cid: evt.item.dataset.cid, app: evt.item.dataset.app, status: to.dataset.col, reload: true, revert: () => location.reload() });
     return;
   }
   const ids = [...to.querySelectorAll('[data-app]')].map((el) => el.dataset.app);
   const body = new URLSearchParams({ stage_id: to.dataset.col, ids: ids.join(','), moved: evt.item.dataset.app });
   fetch('/applications/move', { method: 'POST', body })
-    .then((r) => { if (!r.ok || r.redirected) throw new Error('save failed'); toast('Статус изменён'); loadCounters(); })
-    .catch(() => { alert('Не удалось сохранить. Страница будет обновлена.'); location.reload(); });
+    .then((r) => { if (!r.ok || r.redirected) throw new Error('save failed'); })
+    .catch(() => { toast('Не удалось сохранить порядок', true); });
 }
 
 function initKanban() {
@@ -155,7 +175,7 @@ function initKanban() {
   document.querySelectorAll('[data-col]').forEach((el) => {
     if (el._sortable) return;
     el._sortable = new Sortable(el, {
-      group: 'kanban', animation: 150, ghostClass: 'sortable-ghost', dragClass: 'sortable-drag',
+      group: { name: 'kanban', put: (to) => to.el.dataset.col !== '' }, sort: !el.closest('[data-nosort]'), animation: 150, ghostClass: 'sortable-ghost', dragClass: 'sortable-drag',
       forceFallback: true, fallbackTolerance: 4, fallbackOnBody: true,
       delay: 120, delayOnTouchOnly: true, onEnd,
     });
@@ -190,7 +210,7 @@ document.addEventListener('change', (e) => {
 // ───────── шаблоны сообщений и быстрая отправка ─────────
 document.addEventListener('change', async (e) => {
   if (e.target.id !== 'msg-tpl') return;
-  const dlg = e.target.closest('dialog');
+  const dlg = e.target.closest('dialog, [data-composer]');
   if (!e.target.value) return;
   try {
     const r = await fetch(`/candidates/${dlg.dataset.cid}/message?tpl=${encodeURIComponent(e.target.value)}`);
@@ -208,7 +228,7 @@ async function copyText(t) {
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-send]');
   if (btn) {
-    const dlg = btn.closest('dialog');
+    const dlg = btn.closest('dialog, [data-composer]');
     const text = document.getElementById('msg-body').value.trim();
     const enc = encodeURIComponent(text);
     const { phone, tg, email, cid } = dlg.dataset;
@@ -247,8 +267,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ═════════ оболочка: всплывающие меню, тема, плотность, счётчики ═════════
 function closePops(except) {
-  document.querySelectorAll('.pop:not(.hidden)').forEach((p) => { if (p !== except) p.classList.add('hidden'); });
+  // меню на <details> (Данные, ⋯, Фильтры) управляются самим <details>; здесь — только popover'ы с data-pop
+  document.querySelectorAll('.pop:not(.hidden)').forEach((p) => { if (p !== except && !p.closest('details')) p.classList.add('hidden'); });
 }
+// клик вне открытого <details>-меню закрывает его
+document.addEventListener('click', (e) => {
+  document.querySelectorAll('details[open]').forEach((d) => {
+    if (d.querySelector(':scope > .pop') && !d.contains(e.target)) d.removeAttribute('open');
+  });
+});
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-pop]');
   if (t) {
@@ -309,7 +336,12 @@ const CMD_PAGES = [
   ['Дубли соискателей', '/candidates/duplicates', 'git-merge', 'слияние дубликаты'],
   ['Вакансии', '/vacancies', 'briefcase-business', 'канбан воронка'],
   ['Новая вакансия', '/vacancies/new', 'plus', 'создать вакансию'],
-  ['Собеседования', '/interviews', 'calendar-days', 'календарь встречи'],
+  ['Календарь', '/interviews', 'calendar-days', 'собеседования встречи напоминания'],
+  ['Сообщения', '/inbox', 'message-square', 'чаты переписка мессенджер retynex'],
+  ['Очередь звонков', '/calls/queue', 'phone', 'обзвон сценарий звонить'],
+  ['Звонки', '/calls', 'smartphone', 'история звонков расшифровка'],
+  ['Обзвон и связь', '/outreach', 'trending-up', 'статистика обзвон попытки ответы'],
+  ['Сценарии обработки', '/settings/scenarios', 'workflow', 'сценарий обзвон дожим цепочка'],
   ['Напоминания', '/tasks', 'clock', 'задачи'],
   ['Аналитика', '/analytics', 'chart-column', 'отчёты воронка конверсия источники'],
   ['Движение статусов', '/reports', 'table-2', 'отчёт статусы'],
@@ -384,7 +416,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '?') { document.getElementById('help-dlg')?.showModal(); return; }
   if (e.key === 'n') { location.href = '/candidates/new'; return; }
   if (window._g) {
-    const map = { c: '/candidates', v: '/vacancies', i: '/interviews', t: '/tasks', d: '/', r: '/analytics' };
+    const map = { c: '/candidates', v: '/vacancies', i: '/interviews', t: '/tasks', d: '/', r: '/analytics', m: '/inbox', q: '/calls/queue' };
     window._g = false; if (map[e.key]) location.href = map[e.key]; return;
   }
   if (e.key === 'g') { window._g = true; setTimeout(() => (window._g = false), 1200); }
@@ -409,3 +441,30 @@ document.addEventListener('click', async (e) => {
     toast(n ? 'Оценка: ' + n + ' из 5' : 'Оценка снята');
   } catch (_) { toast('Не удалось сохранить оценку', true); }
 });
+
+
+// ═════════ очередь звонков: результат шага сценария ═════════
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form.oc-form');
+  if (!f) return;
+  e.preventDefault();
+  const body = new URLSearchParams(new FormData(f));
+  if (e.submitter && e.submitter.name) body.set(e.submitter.name, e.submitter.value);
+  try {
+    const r = await fetch(f.getAttribute('action'), { method: 'POST', body });
+    if (r.status === 422) { toast(await r.text(), true); return; }
+    if (!r.ok) throw new Error('outcome');
+    f.closest('[data-qrow]')?.remove();
+    toast('Записано в историю');
+    loadCounters();
+    if (body.get('outcome') === 'declined' && f.dataset.reject) openTransition({ cid: f.dataset.cid, status: f.dataset.reject, reload: false, revert() {} });
+  } catch (_) { toast('Не удалось сохранить результат', true); }
+});
+
+// ═════════ мессенджер: прокрутка к последнему сообщению ═════════
+function scrollMsgs() { const m = document.getElementById('msgs'); if (m) m.scrollTop = m.scrollHeight; }
+document.addEventListener('DOMContentLoaded', scrollMsgs);
+document.body.addEventListener('htmx:afterSwap', (e) => { if (e.target.id === 'thread' || e.target.id === 'msgs') scrollMsgs(); });
+
+// select с data-autosubmit отправляет свою форму сразу (без inline-скриптов из-за CSP)
+document.addEventListener('change', (e) => { const el = e.target.closest('[data-autosubmit]'); if (el && el.form) el.form.submit(); });

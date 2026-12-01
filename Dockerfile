@@ -10,6 +10,8 @@ RUN npx tailwindcss -c tailwind.config.js -i static/tailwind.in.css -o static/ta
 
 # ── 2. Rust ──
 FROM rust:1-slim-bookworm AS build
+# на общем сервере ограничиваем параллелизм сборки: docker compose build --build-arg CARGO_BUILD_JOBS=2
+ARG CARGO_BUILD_JOBS
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 RUN mkdir src && echo "fn main(){}" > src/main.rs && cargo build --release && rm -rf src

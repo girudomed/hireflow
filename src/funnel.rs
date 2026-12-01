@@ -142,6 +142,9 @@ pub async fn apply_status(
     crate::events::status_changed(db, cid, app.as_ref().map(|a| a.0), vacancy_id, old, status_id);
     if let Some(sid) = status_id {
         crate::automations::run(db, cid, sid, user_id).await;
+        if let Ok(Some((grp, hired))) = sqlx::query_as::<_, (String, bool)>("SELECT grp, is_hired FROM statuses WHERE id = $1").bind(sid).fetch_optional(db).await {
+            crate::scenarios::on_status(db, cid, &grp, hired).await;
+        }
     }
     Ok(())
 }

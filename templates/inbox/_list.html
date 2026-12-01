@@ -1,0 +1,30 @@
+{% from "_macros.html" import avatar, icon %}
+{% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "amocrm": "amoCRM", "bitrix": "Битрикс", "unknown": "Чат"} %}
+{% set ch_cls = {"whatsapp": "bg-emerald-100 text-emerald-800", "telegram": "bg-sky-100 text-sky-800", "max": "bg-violet-100 text-violet-800", "vk": "bg-blue-100 text-blue-800", "avito": "bg-lime-100 text-lime-800"} %}
+<ul class="divide-y divide-slate-100">
+  {% for c in chats %}
+  <li>
+    <a href="/inbox?chat={{ c.id|urlencode }}" hx-get="/inbox/chat/{{ c.id|urlencode }}" hx-target="#thread" hx-push-url="/inbox?chat={{ c.id|urlencode }}"
+       class="flex gap-3 px-3 py-2.5 hover:bg-slate-50 {{ 'bg-brand-50/60' if selected == c.id else '' }}">
+      {{ avatar(c.full_name, "h-9 w-9 text-xs") }}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="truncate text-sm font-medium {{ 'text-slate-900' if c.unanswered else 'text-slate-700' }}">{{ c.full_name }}</span>
+          <span class="shrink-0 text-[11px] text-slate-400">{{ c.last_message_at|ago if c.last_message_at else "" }}</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="truncate text-xs {{ 'font-medium text-slate-700' if c.unanswered else 'text-slate-500' }}">{% if c.last_dir == "outbound" %}Вы: {% endif %}{{ c.last_text or "—" }}</span>
+          {% if c.unanswered %}<span class="num ml-auto shrink-0 rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold text-white" title="Сообщений без ответа">{{ c.unanswered }}</span>{% endif %}
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-1">
+          <span class="rounded px-1.5 py-0.5 text-[10px] font-medium {{ ch_cls[c.channel] or 'bg-slate-100 text-slate-600' }}">{{ ch_ru[c.channel] or c.channel }}</span>
+          {% if c.status_name %}<span class="sbadge c-{{ c.status_color }} !text-[10px]">{{ c.status_name }}</span>{% endif %}
+          {% if c.attention %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">важно</span>{% endif %}
+        </div>
+      </div>
+    </a>
+  </li>
+  {% else %}
+  <li class="px-4 py-12 text-center text-sm text-slate-400">Ничего не найдено</li>
+  {% endfor %}
+</ul>

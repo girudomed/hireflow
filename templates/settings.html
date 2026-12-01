@@ -83,18 +83,24 @@
 
 {% elif tab == "reasons" %}
 <div class="mt-4 max-w-2xl space-y-4">
-  <form method="post" action="/settings/reasons" class="card flex gap-2 p-4">
-    <input class="input" name="name" placeholder="Новая причина отказа" required aria-label="Название">
+  {% set rk = [["reject", "Отказ кандидату"], ["cancel", "Отмена собеседования"], ["no_show", "Не пришёл"], ["reschedule", "Перенос собеседования"]] %}
+  <p class="text-sm text-slate-500">Эти причины предлагаются в окне при смене этапа. Статистика по ним — в аналитике.</p>
+  <form method="post" action="/settings/reasons" class="card flex flex-wrap gap-2 p-4">
+    <select class="input !w-auto" name="kind" aria-label="Тип причины">{% for k in rk %}<option value="{{ k[0] }}">{{ k[1] }}</option>{% endfor %}</select>
+    <input class="input min-w-0 flex-1" name="name" placeholder="Новая причина" required aria-label="Название">
     <button class="btn btn-primary">Добавить</button>
   </form>
+  {% for k in rk %}
+  <h3 class="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ k[1] }}</h3>
   <ul class="card divide-y divide-slate-100">
-    {% for r in reasons %}
+    {% for r in reasons if r.kind == k[0] %}
     <li class="flex items-center gap-3 px-4 py-3 text-sm">
       <span class="flex-1">{{ r.name }}</span><span class="text-xs text-slate-400">использована: {{ r.n }}</span>
       <form method="post" action="/settings/reasons/{{ r.id }}/delete" data-confirm="Убрать причину?"><button class="text-slate-300 hover:text-rose-600">×</button></form>
     </li>
     {% endfor %}
   </ul>
+  {% endfor %}
 </div>
 
 {% else %}

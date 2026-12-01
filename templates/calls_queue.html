@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Очередь звонков · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon, avatar %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Очередь звонков</h1>
+    <p class="text-sm text-slate-500">Кому позвонить и написать сегодня — из сценариев обработки и ваших напоминаний. Отметьте результат: история и следующие шаги обновятся сами.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="btn btn-primary" data-open="scn-dlg">{{ icon("workflow", "ic-sm") }} Запустить сценарий по фильтру</button>
+    <a href="/settings/scenarios" class="btn">Сценарии</a>
+  </div>
+</div>
+{% if started %}<div class="mt-3 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">Сценарий запущен для {{ started }} соискателей. Все шаги появились в календаре и в этой очереди по срокам.</div>{% endif %}
+
+<div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+  <div class="flex gap-1.5">
+    {% for t in [["", "Все"], ["call", "Звонки"], ["message", "Сообщения"]] %}<a href="/calls/queue?scope={{ scope }}&kind={{ t[0] }}" class="rounded-lg px-3 py-1.5 {{ 'bg-ink text-surface' if kind == t[0] else 'bg-surface text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100' }}">{{ t[1] }}</a>{% endfor %}
+  </div>
+  <div class="flex items-center gap-4">
+    <span class="text-slate-500">Сегодня и просрочено: <b class="num text-slate-800">{{ rows|length }}</b> · дальше по плану: <b class="num text-slate-800">{{ upcoming }}</b></span>
+    <div class="flex gap-1.5">{% for t in [["mine", "Мои"], ["all", "Все"]] %}<a href="/calls/queue?scope={{ t[0] }}&kind={{ kind }}" class="rounded-lg px-3 py-1.5 {{ 'bg-accent text-white' if scope == t[0] else 'bg-surface text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100' }}">{{ t[1] }}</a>{% endfor %}</div>
+  </div>
+</div>
+
+<div class="mt-3 space-y-3">
+  {% for r in rows %}
+  {% set late = r.due_at and r.due_at|overdue %}
+  <article data-qrow class="card p-4 {{ 'border-l-4 !border-l-rose-400' if late else '' }}">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        {{ avatar(r.full_name, "h-10 w-10") }}
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <a href="/candidates/{{ r.candidate_id }}" class="font-semibold hover:text-brand-600">{{ r.full_name }}</a>
+            <span class="rounded-md px-1.5 py-0.5 text-[11px] font-medium {{ 'bg-indigo-50 text-indigo-700' if r.kind == 'call' else 'bg-sky-50 text-sky-700' }}">{{ icon("phone" if r.kind == "call" else "message-square", "ic-sm") }} {{ "звонок" if r.kind == "call" else "сообщение" }}</span>
+            {% if r.attempts_total > 1 %}<span class="text-xs text-slate-500">попытка {{ r.attempt }} из {{ r.attempts_total }}</span>{% endif %}
+          </div>
+          <div class="text-sm text-slate-700">{{ r.title }}</div>
+          <div class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+            <span class="{{ 'font-medium text-rose-600' if late else '' }}">{{ icon("clock", "ic-sm") }} {{ r.due_at|dt("%d.%m %H:%M") }}</span>
+            {% if r.vacancy_title %}<span>{{ r.vacancy_title }}</span>{% endif %}
+            {% if r.scenario_name %}<span>сценарий: {{ r.scenario_name }}</span>{% endif %}
+            <span>звонков: {{ r.calls_out }}, писали: {{ r.msgs_out }}</span>
+            {% if r.last_contact %}<span>последний контакт {{ r.last_contact|ago }}</span>{% endif %}
+            {% if scope == "all" and r.assignee_name %}<span>→ {{ r.assignee_name }}</span>{% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="shrink-0 text-right">
+        {% if r.phone %}<a href="tel:{{ r.phone }}" class="num text-lg font-semibold text-brand-700 hover:underline">{{ r.phone }}</a>
+        <div class="mt-1 flex justify-end gap-1.5"><a class="btn btn-sm" target="_blank" rel="noopener" href="https://wa.me/{{ r.phone|phone_digits }}{% if r.body %}?text={{ r.body|urlencode }}{% endif %}">WhatsApp</a></div>
+        {% else %}<span class="text-xs text-slate-400">нет телефона</span>{% endif %}
+      </div>
+    </div>
+    {% if r.body %}<div class="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"><span class="text-xs font-medium text-slate-400">Текст:</span> {{ r.body }}</div>{% endif %}
+    <form class="oc-form mt-3 flex flex-wrap items-center gap-1.5" action="/tasks/{{ r.id }}/outcome" data-cid="{{ r.candidate_id }}" data-reject="{{ reject_status or '' }}">
+      {% if r.kind == "call" %}
+      <button name="outcome" value="reached" class="btn btn-sm hover:!border-emerald-500 hover:!text-emerald-700">Дозвонился</button>
+      <button name="outcome" value="no_answer" class="btn btn-sm">Не взял</button>
+      <button name="outcome" value="busy" class="btn btn-sm">Занято</button>
+      <details class="relative"><summary class="btn btn-sm cursor-pointer">Перезвонить…</summary>
+        <div class="pop left-0 z-30 mt-1 flex w-72 items-center gap-1.5 p-2"><input class="input !py-1 text-sm" type="datetime-local" name="when" aria-label="Когда перезвонить"><button name="outcome" value="callback" class="btn btn-sm btn-primary">Ок</button></div></details>
+      <button name="outcome" value="wrong_number" class="btn btn-sm">Неверный номер</button>
+      <button name="outcome" value="declined" class="btn btn-sm btn-danger">Отказ</button>
+      {% else %}
+      <button name="outcome" value="sent" class="btn btn-sm hover:!border-emerald-500 hover:!text-emerald-700">Отправил</button>
+      <button name="outcome" value="replied" class="btn btn-sm">Ответил</button>
+      <button name="outcome" value="declined" class="btn btn-sm btn-danger">Отказ</button>
+      {% endif %}
+      <input class="input !w-auto min-w-[10rem] flex-1 !py-1 text-sm" name="comment" placeholder="Комментарий (необязательно)" aria-label="Комментарий">
+      {% if r.run_id %}<button formaction="/scenario-runs/{{ r.run_id }}/stop" formmethod="post" class="ml-auto text-xs text-slate-400 hover:text-rose-600" data-confirm="Остановить сценарий для этого кандидата? Оставшиеся шаги будут удалены.">остановить сценарий</button>{% endif %}
+    </form>
+  </article>
+  {% else %}
+  <div class="card px-6 py-16 text-center">
+    <div class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">{{ icon("circle-check", "ic-lg") }}</div>
+    <div class="mt-3 font-medium">На сегодня всё сделано</div>
+    <div class="mt-1 text-sm text-slate-500">Запустите сценарий на группе соискателей — звонки и сообщения появятся здесь по расписанию.</div>
+  </div>
+  {% endfor %}
+</div>
+
+<dialog id="scn-dlg" class="w-full max-w-md">
+  <form method="post" action="/scenarios/enroll" class="space-y-3 p-5">
+    <div class="flex items-center justify-between"><h3 class="font-semibold">Запустить сценарий</h3><button type="button" data-close class="icon-btn" aria-label="Закрыть">{{ icon("x") }}</button></div>
+    <p class="text-sm text-slate-500">Сценарий запустится для соискателей из выбранного вида списка (до 1000, без архива). Для кого он уже идёт — пропустим.</p>
+    <label class="block"><span class="label">Сценарий</span><select class="input" name="scenario_id" required>{% for sc in scenarios_list %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select></label>
+    <label class="block"><span class="label">Кого берём</span>
+      <select class="input" name="qs" aria-label="Выборка"><option value="view=nocontact">Ещё не общались (этап «В работе»)</option><option value="silent=7">Молчат больше 7 дней</option><option value="silent=0&amp;has=phone">Контактов не было вообще (с телефоном)</option><option value="st=_new">Новые, не просмотренные</option><option value="grp=reserve">Резерв</option></select></label>
+    <input type="hidden" name="mode" value="filter">
+    <p class="text-xs text-slate-400">Тонкая выборка: на странице «Соискатели» отметьте галочками нужных и нажмите «В сценарий», либо отфильтруйте список и запустите там.</p>
+    <div class="flex justify-end gap-2"><button type="button" data-close class="btn">Отмена</button><button class="btn btn-primary">Запустить</button></div>
+  </form>
+</dialog>
+{% endblock %}

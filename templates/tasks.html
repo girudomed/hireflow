@@ -18,6 +18,7 @@
 
 <form method="post" action="/tasks" class="card mt-3 flex flex-wrap gap-2 p-3">
   <input class="input min-w-0 flex-1" name="title" placeholder="Новое напоминание: позвонить, написать, подготовить оффер…" required aria-label="Название">
+  <select class="input !w-auto" name="kind" aria-label="Тип"><option value="task">Задача</option><option value="call">Звонок</option><option value="message">Сообщение</option><option value="visit">Встреча</option></select>
   <input class="input !w-auto" type="datetime-local" name="due" aria-label="Срок">
   <button class="btn btn-primary">Добавить</button>
 </form>
