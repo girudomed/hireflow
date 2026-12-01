@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Дубли · HireFlow{% endblock %}
+{% block content %}
+<a href="/candidates" class="text-sm text-slate-500 hover:text-slate-800">← Все соискатели</a>
+<h1 class="mt-1 text-xl font-semibold tracking-tight">Дубли соискателей</h1>
+<p class="mt-1 text-sm text-slate-500">Пары с одинаковым телефоном или email. «Оставить» — эта карточка сохранится, вторая будет влита в неё: отклики, история, собеседования, файлы и недостающие поля переносятся.</p>
+
+<div class="mt-4 space-y-3">
+  {% for p in pairs %}
+  <div class="card p-4">
+    <div class="mb-2 text-xs font-medium text-amber-700">{{ p.why }}</div>
+    <div class="grid gap-3 md:grid-cols-2">
+      {% for side in [p.a, p.b] %}
+      {% set other = p.b if side.id == p.a.id else p.a %}
+      <div class="rounded-lg border border-slate-200 p-3 text-sm">
+        <a class="font-semibold text-brand-700 hover:underline" href="/candidates/{{ side.id }}" target="_blank">{{ side.full_name }}</a>
+        <div class="mt-1 space-y-0.5 text-xs text-slate-600">
+          <div>{{ side.job_title or "—" }}{% if side.city %} · {{ side.city }}{% endif %}</div>
+          <div>{{ side.phone or "—" }} · {{ side.email or "—" }}</div>
+          <div>Статус: {{ side.status_name or "Новый" }} · откликов: {{ side.apps }} · записей в истории: {{ side.acts }}</div>
+          <div class="text-slate-400">создан {{ side.created_at|dt("%d.%m.%Y") }}</div>
+        </div>
+        <form method="post" action="/candidates/merge" class="mt-3" data-confirm="Влить «{{ other.full_name }}» в «{{ side.full_name }}»? Это нельзя отменить.">
+          <input type="hidden" name="keep" value="{{ side.id }}"><input type="hidden" name="drop" value="{{ other.id }}">
+          <button class="btn btn-sm btn-primary">Оставить эту, влить вторую</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="card px-4 py-12 text-center text-sm text-slate-400">Дублей по телефону и email не найдено</div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+<dialog id="iv-dlg" class="w-full max-w-lg">
+  <form method="post" action="/interviews" class="space-y-3 p-5" data-require="candidate_id" data-require-msg="Выберите соискателя">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold">Назначить собеседование</h3>
+      <button type="button" data-close class="text-slate-400 hover:text-slate-700">×</button>
+    </div>
+    {% if cand %}
+    <input type="hidden" name="candidate_id" value="{{ cand.id }}">
+    <div class="text-sm">Соискатель: <b>{{ cand.full_name }}</b></div>
+    {% else %}
+    <input type="hidden" name="candidate_id" value="">
+    <div class="pick-name text-sm text-slate-500">Соискатель не выбран</div>
+    <input class="input" type="search" name="q" placeholder="Найти соискателя: имя, телефон…" autocomplete="off"
+           hx-get="/interviews/search" hx-trigger="input delay:250ms" hx-target="next .pick-results">
+    <div class="pick-results max-h-44 overflow-y-auto"></div>
+    {% endif %}
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block col-span-2 sm:col-span-1"><span class="label">Дата и время</span><input class="input" type="datetime-local" name="scheduled_at" required></label>
+      <label class="block col-span-2 sm:col-span-1"><span class="label">Длительность</span>
+        <select class="input" name="duration">{% for m in [15, 30, 45, 60, 90] %}<option value="{{ m }}" {% if m == 30 %}selected{% endif %}>{{ m }} мин</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Формат</span>
+        <select class="input" name="kind" aria-label="Тип">{% for k in interview_kinds %}<option value="{{ k.key }}">{{ k.label }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Проводит</span>
+        <select class="input" name="interviewer_id">{% for u in users %}<option value="{{ u.id }}" {% if u.id == user.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+      <label class="block col-span-2"><span class="label">Вакансия</span>
+        <select class="input" name="vacancy_id" aria-label="Вакансия"><option value="">— без вакансии —</option>{% for v in vacancies %}<option value="{{ v.id }}">{{ v.title }}{% if v.city %} — {{ v.city }}{% endif %}</option>{% endfor %}</select></label>
+      <label class="block col-span-2"><span class="label">Место / ссылка</span><input class="input" name="location" placeholder="Адрес филиала, телефон, ссылка на видеозвонок"></label>
+      <label class="block col-span-2"><span class="label">Комментарий</span><textarea class="input" name="comment" rows="2"></textarea></label>
+    </div>
+    <p class="text-xs text-slate-500">Статус соискателя обновится автоматически: «Приглашён на собеседование».</p>
+    <button class="btn btn-primary">Назначить</button>
+  </form>
+</dialog>

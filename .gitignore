@@ -1,0 +1,6 @@
+target/
+.env
+.DS_Store
+backups/
+node_modules/
+static/tailwind.css

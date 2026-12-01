@@ -1,0 +1,13 @@
+<ul class="divide-y divide-slate-100 rounded-lg border border-slate-200">
+  {% for f in found %}
+  <li>
+    <button type="button" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50" data-pick="{{ f.id }}" data-name="{{ f.full_name }}">
+      <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ f.full_name }}</span>
+        <span class="block truncate text-xs text-slate-500">{{ f.job_title or "" }}{% if f.phone %} · {{ f.phone }}{% endif %}</span></span>
+      <span class="text-xs text-brand-600">выбрать</span>
+    </button>
+  </li>
+  {% else %}
+  <li class="px-3 py-4 text-center text-sm text-slate-400">Никого не нашли</li>
+  {% endfor %}
+</ul>

@@ -1,0 +1,10 @@
+<ul class="divide-y divide-slate-100">
+  {% for t in tasks %}{% include "_task_row.html" %}{% else %}
+  <li class="py-3 text-sm text-slate-400">Задач нет</li>
+  {% endfor %}
+</ul>
+<form class="mt-3 flex flex-wrap gap-2" hx-post="/candidates/{{ c.id }}/tasks" hx-target="#tasks-block" hx-swap="innerHTML">
+  <input class="input min-w-0 flex-1 !py-1.5" name="title" placeholder="Новая задача…" required aria-label="Название">
+  <input class="input !w-auto !py-1.5" type="datetime-local" name="due" aria-label="Срок">
+  <button class="btn btn-sm">+</button>
+</form>

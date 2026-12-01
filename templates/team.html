@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Команда · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import avatar, badge %}
+<h1 class="text-xl font-semibold tracking-tight">Команда</h1>
+
+{% if error %}<div class="mt-3 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</div>{% endif %}
+{% if ok %}<div class="mt-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ ok }}</div>{% endif %}
+
+<div class="mt-4 grid gap-5 lg:grid-cols-3">
+  <section class="card divide-y divide-slate-100 lg:col-span-2">
+    {% for m in members %}
+    <div class="flex flex-wrap items-center gap-3 p-4 {{ '' if m.active else 'opacity-50' }}">
+      {{ avatar(m.name) }}
+      <div class="min-w-0 flex-1">
+        <div class="font-medium">{{ m.name }} {% if m.id == user.id %}<span class="text-xs text-slate-400">(вы)</span>{% endif %}</div>
+        <div class="text-xs text-slate-500">{{ m.email }}</div>
+      </div>
+      {{ badge("Админ" if m.role == "admin" else ("Просмотр" if m.role == "viewer" else "Рекрутёр"), "bg-slate-100 text-slate-600 ring-slate-500/20") }}
+      {% if m.totp_enabled %}<span class="sbadge c-emerald" title="Двухфакторная защита включена">2FA</span>{% endif %}
+      {% if user.role == "admin" and m.id != user.id and m.totp_enabled %}<form method="post" action="/team/{{ m.id }}/reset2fa"><button class="btn btn-sm" data-confirm="Сбросить 2FA пользователю? Он сможет войти по паролю и настроить её заново.">Сбросить 2FA</button></form>{% endif %}
+      {% if user.role == "admin" %}
+      <form method="post" action="/team/{{ m.id }}/password" class="flex gap-1">
+        <input class="input !w-36 !py-1 text-xs" type="password" name="password" placeholder="Новый пароль" minlength="10" required aria-label="Пароль">
+        <button class="btn btn-sm">Сменить</button>
+      </form>
+      {% if m.id != user.id %}
+      <form method="post" action="/team/{{ m.id }}/toggle"><button class="btn btn-sm {{ 'btn-danger' if m.active else '' }}">{{ "Отключить" if m.active else "Включить" }}</button></form>
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  <div class="space-y-5">
+    <a href="/profile" class="card block p-5 hover:border-slate-300"><h2 class="text-sm font-semibold">Мой профиль</h2><p class="mt-1 text-sm text-slate-500">Пароль, двухфакторная защита и активные входы — в профиле.</p></a>
+
+    {% if user.role == "admin" %}
+    <form method="post" action="/team" class="card space-y-3 p-5">
+      <h2 class="text-sm font-semibold">Добавить сотрудника</h2>
+      <input class="input" name="name" placeholder="Имя" required aria-label="Название">
+      <input class="input" type="email" name="email" placeholder="Email (логин)" required>
+      <input class="input" type="password" name="password" placeholder="Пароль (от 10 символов)" minlength="10" required autocomplete="new-password" aria-label="Пароль">
+      <select class="input" name="role" aria-label="Роль"><option value="recruiter">Рекрутёр</option><option value="viewer">Только просмотр</option><option value="admin">Администратор</option></select>
+      <button class="btn btn-primary">Создать</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Аналитика · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon %}
+{% macro delta(cur, prev) %}{% if prev %}{% set d = ((cur - prev) * 100 / prev)|round|int %}<span class="num text-xs font-medium {{ 'stat-up' if d >= 0 else 'stat-down' }}">{{ icon("trending-up" if d >= 0 else "trending-down", "ic-sm") }} {{ "+" if d > 0 }}{{ d }}%</span>{% elif cur %}<span class="text-xs font-medium stat-up">новое</span>{% endif %}{% endmacro %}
+{% macro kpi(label, value, sub="", hint="") %}<div class="card p-4"><div class="text-xs text-slate-500" title="{{ hint }}">{{ label }}</div><div class="num mt-1 text-2xl font-semibold tracking-tight">{{ value }}</div><div class="mt-0.5 min-h-[1.1rem] text-xs text-slate-400">{{ sub }}</div></div>{% endmacro %}
+
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div><h1 class="text-xl font-semibold tracking-tight">Аналитика найма</h1><p class="text-sm text-slate-500">Скорость, конверсия по воронке, эффективность источников и вакансий</p></div>
+  <div class="flex items-center gap-2">
+    <div class="inline-flex rounded-lg border border-slate-200 bg-surface p-0.5 text-sm">
+      {% for d in [7, 30, 90, 365] %}<a href="/analytics?days={{ d }}" class="rounded-md px-3 py-1 {{ 'bg-ink text-surface font-medium' if days == d else 'text-slate-600 hover:bg-slate-100' }}">{{ "Неделя" if d == 7 else ("Месяц" if d == 30 else ("Квартал" if d == 90 else "Год")) }}</a>{% endfor %}
+    </div>
+    <a href="/reports" class="btn">{{ icon("table-2") }} Движение статусов</a>
+  </div>
+</div>
+
+<div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
+  <div class="card p-4"><div class="text-xs text-slate-500">Новых соискателей</div><div class="num mt-1 text-2xl font-semibold">{{ new_cur }}</div><div class="mt-0.5">{{ delta(new_cur, new_prev) }} <span class="text-xs text-slate-400">к прошлому периоду</span></div></div>
+  <div class="card p-4"><div class="text-xs text-slate-500">Принято на работу</div><div class="num mt-1 text-2xl font-semibold">{{ hired_cur }}</div><div class="mt-0.5">{{ delta(hired_cur, hired_prev) }} <span class="text-xs text-slate-400">к прошлому</span></div></div>
+  {{ kpi("Конверсия в найм", ((funnel[4] * 100 / funnel[0])|round(1) ~ "%") if funnel[0] else "—", "от откликов периода") }}
+  {{ kpi("Срок найма", ((time_to_hire|round(1)) ~ " дн.") if time_to_hire else "—", "от отклика до выхода", "Среднее число дней от появления кандидата до статуса «принят»") }}
+  {{ kpi("Первая реакция", ((first_response|round(1)) ~ " ч") if first_response else "—", "до первого действия рекрутёра", "Сколько часов проходит от отклика до первого действия рекрутёра") }}
+  {{ kpi("Без движения", stale_n, stale_days ~ "+ дней в работе", "Кандидаты в рабочих статусах, по которым давно нет активности") }}
+</div>
+
+<div class="mt-4 grid gap-4 lg:grid-cols-3">
+  <section class="card p-5 lg:col-span-2">
+    <h2 class="text-sm font-semibold">Воронка найма</h2>
+    <p class="text-xs text-slate-500">Что произошло с соискателями, созданными за период</p>
+    {% set labels = ["Откликов", "В работе", "Собеседование", "Оффер", "Принято"] %}
+    <div class="mt-4 space-y-3">
+      {% for n in funnel %}
+      {% set pct = (n * 100 / funnel[0])|round|int if funnel[0] else 0 %}
+      {% set step = (n * 100 / funnel[loop.index0 - 1])|round|int if loop.index0 > 0 and funnel[loop.index0 - 1] else none %}
+      <div class="flex items-center gap-3">
+        <div class="w-28 shrink-0 text-sm text-slate-600">{{ labels[loop.index0] }}</div>
+        <div class="relative h-9 flex-1 overflow-hidden rounded-lg bg-slate-100">
+          <div class="h-full rounded-lg" style="width:{{ pct if pct > 0 else 0 }}%;background:rgb(var(--brand-500) / {{ 1 - loop.index0 * 0.14 }})"></div>
+          <div class="num absolute inset-y-0 left-3 flex items-center text-sm font-semibold {{ 'text-white' if pct > 12 else 'text-slate-700' }}">{{ n }}</div>
+        </div>
+        <div class="num w-20 shrink-0 text-right text-xs text-slate-500">{{ pct }}%{% if step is not none %}<br><span class="text-slate-400">{{ step }}% с пред.</span>{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card p-5">
+    <h2 class="text-sm font-semibold">Собеседования</h2>
+    <p class="text-xs text-slate-500">Проведённые и сорвавшиеся за период</p>
+    {% set tot = interviews_done + no_show %}
+    <div class="mt-4 flex items-end gap-6">
+      <div><div class="num text-3xl font-semibold">{{ interviews_done }}</div><div class="text-xs text-slate-500">проведено</div></div>
+      <div><div class="num text-3xl font-semibold {{ 'stat-down' if no_show else '' }}">{{ no_show }}</div><div class="text-xs text-slate-500">не пришли</div></div>
+    </div>
+    <div class="bar mt-4"><i style="width:{{ (interviews_done * 100 / tot)|round|int if tot else 0 }}%;background:rgb(var(--emerald-500))"></i></div>
+    <div class="mt-1 text-xs text-slate-500">Явка: <b class="num">{{ (interviews_done * 100 / tot)|round|int if tot else 0 }}%</b></div>
+    <div class="mt-4 border-t border-slate-100 pt-3">
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-400">Причины отказов</h3>
+      {% for r in rejects %}
+      <div class="mt-2 flex items-center gap-2 text-xs"><span class="min-w-0 flex-1 truncate text-slate-600">{{ r.reason }}</span><b class="num">{{ r.n }}</b></div>
+      {% else %}<p class="mt-2 text-xs text-slate-400">Отказов за период нет</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card mt-4 p-5">
+  <div class="flex items-end justify-between"><div><h2 class="text-sm font-semibold">Динамика по неделям</h2><p class="text-xs text-slate-500">Новые соискатели и принятые за последние 12 недель</p></div>
+    <div class="flex items-center gap-3 text-xs text-slate-500"><span class="inline-flex items-center gap-1"><i class="dot h-2 w-2" style="background:rgb(var(--brand-500))"></i>новые</span><span class="inline-flex items-center gap-1"><i class="dot h-2 w-2" style="background:rgb(var(--emerald-500))"></i>принято</span></div></div>
+  <div class="mt-4 flex h-44 items-end gap-2">
+    {% for t in trend %}
+    <div class="flex h-full min-w-0 flex-1 flex-col justify-end gap-1" title="Неделя с {{ t.label }}: новых {{ t.new }}, принято {{ t.hired }}">
+      <div class="flex flex-1 items-end justify-center gap-0.5">
+        <div class="w-full max-w-[1.1rem] rounded-t" style="height:{{ (t.new * 100 / trend_max)|round|int }}%;min-height:{{ '2px' if t.new else '0' }};background:rgb(var(--brand-500))"></div>
+        <div class="w-full max-w-[1.1rem] rounded-t" style="height:{{ (t.hired * 100 / trend_max)|round|int }}%;min-height:{{ '2px' if t.hired else '0' }};background:rgb(var(--emerald-500))"></div>
+      </div>
+      <div class="num truncate text-center text-[10px] text-slate-400">{{ t.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="mt-4 grid gap-4 lg:grid-cols-2">
+  <section class="card overflow-hidden">
+    <div class="p-5 pb-3"><h2 class="text-sm font-semibold">Источники</h2><p class="text-xs text-slate-500">Откуда приходят люди и откуда — те, кого берём</p></div>
+    <div class="table-wrap"><table class="min-w-full">
+      <thead><tr class="border-y border-slate-200"><th class="th">Источник</th><th class="th text-right">Откликов</th><th class="th text-right">Собес.</th><th class="th text-right">Принято</th><th class="th text-right">Конв.</th></tr></thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for r in sources %}<tr><td class="td font-medium">{{ r.source }}</td><td class="td num text-right">{{ r.total }}</td><td class="td num text-right">{{ r.interviews }}</td><td class="td num text-right">{{ r.hired }}</td>
+          <td class="td num text-right {{ 'font-semibold stat-up' if r.hired else 'text-slate-400' }}">{{ ((r.hired * 100 / r.total)|round(1)) if r.total else 0 }}%</td></tr>
+        {% else %}<tr><td colspan="5" class="px-5 py-8 text-center text-sm text-slate-400">За период нет соискателей</td></tr>{% endfor %}
+      </tbody></table></div>
+  </section>
+
+  <section class="card overflow-hidden">
+    <div class="p-5 pb-3"><h2 class="text-sm font-semibold">Сколько дней соискатели находятся в статусе</h2><p class="text-xs text-slate-500">Где воронка «стоит» — узкие места процесса</p></div>
+    <div class="px-5 pb-5">
+      {% for r in stage_time %}
+      <div class="mt-2.5 flex items-center gap-3 text-sm"><span class="w-44 shrink-0 truncate text-slate-600" title="{{ r.name }}">{{ r.name }}</span>
+        <span class="bar flex-1"><i class="c-{{ r.color }}" style="width:{{ (r.days * 100 / stage_max)|round|int }}%;background:var(--c)"></i></span><b class="num w-16 shrink-0 whitespace-nowrap text-right">{{ r.days }} дн.</b></div>
+      {% else %}<p class="mt-2 text-sm text-slate-400">Недостаточно данных</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card mt-4 overflow-hidden">
+  <div class="p-5 pb-3"><h2 class="text-sm font-semibold">Вакансии: план и факт</h2></div>
+  <div class="table-wrap"><table class="min-w-full">
+    <thead><tr class="border-y border-slate-200"><th class="th">Вакансия</th><th class="th">Выполнение плана</th><th class="th text-right">Откликов</th><th class="th text-right">В работе</th><th class="th text-right">Открыта</th><th class="th">Срок</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for v in vacancies %}
+      {% set pct = ((v.hired * 100 / v.plan_hires)|round|int) if v.plan_hires else 0 %}
+      <tr class="hover:bg-slate-50"><td class="td"><a class="font-medium hover:text-brand-600" href="/vacancies/{{ v.id }}">{{ v.title }}</a><div class="text-xs text-slate-400">{{ v.city or "" }}{% if v.status != "active" %} · {{ "пауза" if v.status == "paused" else v.status }}{% endif %}</div></td>
+        <td class="td min-w-[10rem]"><div class="flex items-center gap-2"><span class="bar flex-1"><i style="width:{{ [pct, 100]|min }}%;background:rgb(var({{ '--emerald-500' if pct >= 100 else '--brand-500' }}))"></i></span><span class="num w-14 text-right text-xs"><b>{{ v.hired }}</b>/{{ v.plan_hires }}</span></div></td>
+        <td class="td num text-right">{{ v.apps }}</td><td class="td num text-right">{{ v.in_work }}</td><td class="td num text-right">{{ v.days_open }} дн.</td>
+        <td class="td whitespace-nowrap text-sm">{% if v.deadline %}{% set late = v.deadline < now_date and v.hired < v.plan_hires %}<span class="{{ 'font-medium stat-down' if late else 'text-slate-600' }}">{{ v.deadline|dd }}</span>{% else %}<span class="text-slate-400">—</span>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400">Вакансий пока нет</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card mt-4 overflow-hidden">
+  <div class="p-5 pb-3"><h2 class="text-sm font-semibold">Работа рекрутёров</h2><p class="text-xs text-slate-500">Действия за выбранный период</p></div>
+  <div class="table-wrap"><table class="min-w-full">
+    <thead><tr class="border-y border-slate-200"><th class="th">Рекрутёр</th><th class="th text-right">Смен статусов</th><th class="th text-right">Контактов</th><th class="th text-right">Принято (свои)</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for r in recruiters %}<tr><td class="td font-medium">{{ r.name }}</td><td class="td num text-right">{{ r.moves }}</td><td class="td num text-right">{{ r.contacts }}</td><td class="td num text-right">{{ r.hires }}</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}

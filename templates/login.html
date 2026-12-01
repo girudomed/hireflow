@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход · HireFlow</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ asset_v }}">
+</head>
+<body class="min-h-screen bg-page text-slate-800 antialiased">
+<div class="grid min-h-screen lg:grid-cols-2">
+  <div class="hidden flex-col justify-between p-12 text-white lg:flex" style="background:radial-gradient(1200px 600px at 0% 0%,#4f46e5 0%,#1e1b4b 55%,#0b0d12 100%)">
+    <div class="flex items-center gap-2.5 text-xl font-semibold"><span class="grid h-9 w-9 place-items-center rounded-xl bg-white/15 font-bold backdrop-blur">H</span> HireFlow</div>
+    <div>
+      <h2 class="max-w-md text-3xl font-semibold leading-tight tracking-tight">Весь найм в одном месте — от отклика до выхода на работу</h2>
+      <ul class="mt-6 space-y-3 text-sm text-indigo-100/90">
+        <li class="flex gap-3"><span class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-300" style="margin-top:.5rem"></span>Воронки, канбан, собеседования и напоминания</li>
+        <li class="flex gap-3"><span class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-300" style="margin-top:.5rem"></span>Аналитика найма: скорость, конверсия, источники</li>
+        <li class="flex gap-3"><span class="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-300" style="margin-top:.5rem"></span>Полный API и вебхуки для интеграций</li>
+      </ul>
+    </div>
+    <div class="text-xs text-indigo-200/60">Данные хранятся на вашем сервере</div>
+  </div>
+  <div class="grid place-items-center p-6">
+    <div class="w-full max-w-sm">
+      <div class="mb-8 flex items-center gap-2.5 text-xl font-semibold lg:hidden"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent font-bold text-white">H</span> HireFlow</div>
+      <h1 class="text-2xl font-semibold tracking-tight">Вход в систему</h1>
+      <p class="mt-1 text-sm text-slate-500">Введите рабочий email и пароль</p>
+      <form method="post" action="/login" class="mt-6 space-y-4">
+        {% if error %}<div class="rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700" role="alert">{{ error }}</div>{% endif %}
+        <label class="block"><span class="label">Email</span>
+          <input class="input" type="email" name="email" value="{{ email|default('') }}" required autofocus autocomplete="username"></label>
+        <label class="block"><span class="label">Пароль</span>
+          <input class="input" type="password" name="password" required autocomplete="current-password"></label>
+        <button class="btn btn-primary w-full !py-2.5">Войти</button>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

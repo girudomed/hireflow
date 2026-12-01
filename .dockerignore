@@ -1,0 +1,6 @@
+target/
+.env
+.git
+docs/
+backups/
+node_modules/

@@ -1,0 +1,2829 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "HireFlow API",
+  "version": "1.0.0",
+  "description": "REST API системы найма HireFlow. Авторизация: `Authorization: Bearer hf_…` (токен создаётся в «Настройки → Интеграции и API», права read/write). Списки: `limit` (до 200) и `offset`, ответ `{items,total,limit,offset}`. Даты — RFC 3339. Лимит: 600 запросов/мин на токен (429 + Retry-After). Ошибки: `{\"error\": \"…\"}`. Исходящие вебхуки: candidate.created, candidate.updated, candidate.status_changed, application.created, activity.created, interview.created, interview.status_changed, offer.created, offer.status_changed; тело `{event, at, data}`, подпись `X-HireFlow-Signature: sha256=HMAC-SHA256(тело, секрет)`."
+ },
+ "servers": [
+  {
+   "url": "/api/v1"
+  }
+ ],
+ "components": {
+  "securitySchemes": {
+   "bearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ },
+ "security": [
+  {
+   "bearer": []
+  }
+ ],
+ "x-webhook-events": {
+  "candidate.created": "Новый соискатель в базе",
+  "candidate.updated": "Изменены данные соискателя",
+  "candidate.status_changed": "Изменён статус",
+  "application.created": "Соискатель добавлен в вакансию / новый отклик",
+  "activity.created": "Новая запись истории (звонок, переписка, заметка)",
+  "interview.created": "Назначено собеседование",
+  "interview.status_changed": "Изменён статус собеседования",
+  "offer.created": "Создан оффер",
+  "offer.status_changed": "Изменён статус оффера"
+ },
+ "paths": {
+  "/ping": {
+   "get": {
+    "summary": "Проверка токена",
+    "tags": [
+     "Служебное"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/me": {
+   "get": {
+    "summary": "Информация о токене (имя, права)",
+    "tags": [
+     "Служебное"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/vacancies": {
+   "get": {
+    "summary": "Список вакансий",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "description": "active | paused | archived (по умолчанию все, кроме архива)",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "description": "created | title",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "description": "asc | desc",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Создать вакансию",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "title"
+        ],
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": "название"
+         },
+         "company": {
+          "type": "string",
+          "description": ""
+         },
+         "department": {
+          "type": "string",
+          "description": ""
+         },
+         "city": {
+          "type": "string",
+          "description": ""
+         },
+         "address": {
+          "type": "string",
+          "description": ""
+         },
+         "employment": {
+          "type": "string",
+          "description": "тип занятости"
+         },
+         "salary_from": {
+          "type": "integer",
+          "description": ""
+         },
+         "salary_to": {
+          "type": "integer",
+          "description": ""
+         },
+         "description": {
+          "type": "string",
+          "description": ""
+         },
+         "status": {
+          "type": "string",
+          "description": "active | paused | archived"
+         },
+         "owner_id": {
+          "type": "integer",
+          "description": "рекрутёр"
+         },
+         "funnel_id": {
+          "type": "integer",
+          "description": "воронка; по умолчанию базовая"
+         },
+         "plan_hires": {
+          "type": "integer",
+          "description": "план найма"
+         },
+         "deadline": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/vacancies/{id}": {
+   "get": {
+    "summary": "Вакансия",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "patch": {
+    "summary": "Изменить вакансию (только присланные поля)",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": ""
+         },
+         "status": {
+          "type": "string",
+          "description": "active | paused | archived"
+         },
+         "plan_hires": {
+          "type": "integer",
+          "description": ""
+         },
+         "…": {
+          "type": "string",
+          "description": "остальные поля как при создании"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/funnels": {
+   "get": {
+    "summary": "Воронки со статусами",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/statuses": {
+   "get": {
+    "summary": "Все статусы воронок (id, группа work|final|reserve|reject)",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/reject-reasons": {
+   "get": {
+    "summary": "Причины отказа",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/users": {
+   "get": {
+    "summary": "Сотрудники",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/custom-fields": {
+   "get": {
+    "summary": "Дополнительные поля карточки",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/message-templates": {
+   "get": {
+    "summary": "Шаблоны сообщений",
+    "tags": [
+     "Справочники и вакансии"
+    ],
+    "parameters": [],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/candidates": {
+   "get": {
+    "summary": "Список соискателей с фильтрами",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "description": "поиск по имени, контактам, должности, меткам",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "vacancy_id",
+      "in": "query",
+      "required": false,
+      "description": "есть отклик на вакансию",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "owner_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "source",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "city",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tag",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "phone",
+      "in": "query",
+      "required": false,
+      "description": "точный поиск по телефону (форматы 8…/+7… равнозначны)",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "email",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "external_system",
+      "in": "query",
+      "required": false,
+      "description": "вместе с external_id",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "external_id",
+      "in": "query",
+      "required": false,
+      "description": "id во внешней системе",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "archived",
+      "in": "query",
+      "required": false,
+      "description": "false (по умолчанию) | true | all",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "updated_since",
+      "in": "query",
+      "required": false,
+      "description": "RFC 3339 — для инкрементальной синхронизации",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "created_since",
+      "in": "query",
+      "required": false,
+      "description": "RFC 3339",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "description": "id | updated | created | name",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "description": "asc | desc",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Создать или найти соискателя (upsert) и при желании отклик",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "Поиск существующего: external → телефон → email. Ответ: {id, created, application_created}.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "full_name"
+        ],
+        "properties": {
+         "full_name": {
+          "type": "string",
+          "description": "ФИО (обязательно при создании)"
+         },
+         "phone": {
+          "type": "string",
+          "description": "телефон; по нему ищутся дубли"
+         },
+         "email": {
+          "type": "string",
+          "description": "email; по нему ищутся дубли"
+         },
+         "telegram": {
+          "type": "string",
+          "description": "@username"
+         },
+         "city": {
+          "type": "string",
+          "description": ""
+         },
+         "job_title": {
+          "type": "string",
+          "description": "должность"
+         },
+         "company": {
+          "type": "string",
+          "description": "прошлое/текущее место работы"
+         },
+         "birth_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "experience": {
+          "type": "string",
+          "description": "none | lt1 | 1-3 | 3-5 | 5-10 | 10plus"
+         },
+         "salary_expectation": {
+          "type": "integer",
+          "description": "₽/мес"
+         },
+         "source": {
+          "type": "string",
+          "description": "источник; по умолчанию — имя токена"
+         },
+         "link": {
+          "type": "string",
+          "description": "ссылка на резюме/профиль"
+         },
+         "summary": {
+          "type": "string",
+          "description": "о кандидате"
+         },
+         "tags": {
+          "type": "array",
+          "description": "метки, массив строк"
+         },
+         "rating": {
+          "type": "integer",
+          "description": "0–5"
+         },
+         "owner_id": {
+          "type": "integer",
+          "description": "ответственный (id пользователя)"
+         },
+         "vacancy_id": {
+          "type": "integer",
+          "description": "сразу создать отклик на вакансию"
+         },
+         "external": {
+          "type": "object",
+          "description": "{\"system\":\"retynex\",\"id\":\"123\"} — привязка к записи во внешней системе; повторный запрос найдёт того же соискателя"
+         },
+         "update_existing": {
+          "type": "boolean",
+          "description": "true — обновить найденного присланными полями"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/candidates/{id}": {
+   "get": {
+    "summary": "Карточка: поля, отклики, внешние id",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "patch": {
+    "summary": "Изменить соискателя (только присланные поля; null очищает)",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "409, если новый телефон/email уже у другого соискателя.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "full_name": {
+          "type": "string",
+          "description": "ФИО (обязательно при создании)"
+         },
+         "phone": {
+          "type": "string",
+          "description": "телефон; по нему ищутся дубли"
+         },
+         "email": {
+          "type": "string",
+          "description": "email; по нему ищутся дубли"
+         },
+         "telegram": {
+          "type": "string",
+          "description": "@username"
+         },
+         "city": {
+          "type": "string",
+          "description": ""
+         },
+         "job_title": {
+          "type": "string",
+          "description": "должность"
+         },
+         "company": {
+          "type": "string",
+          "description": "прошлое/текущее место работы"
+         },
+         "birth_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "experience": {
+          "type": "string",
+          "description": "none | lt1 | 1-3 | 3-5 | 5-10 | 10plus"
+         },
+         "salary_expectation": {
+          "type": "integer",
+          "description": "₽/мес"
+         },
+         "source": {
+          "type": "string",
+          "description": "источник; по умолчанию — имя токена"
+         },
+         "link": {
+          "type": "string",
+          "description": "ссылка на резюме/профиль"
+         },
+         "summary": {
+          "type": "string",
+          "description": "о кандидате"
+         },
+         "tags": {
+          "type": "array",
+          "description": "метки, массив строк"
+         },
+         "rating": {
+          "type": "integer",
+          "description": "0–5"
+         },
+         "owner_id": {
+          "type": "integer",
+          "description": "ответственный (id пользователя)"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Удалить соискателя навсегда (вместе с историей и файлами)",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/archive": {
+   "post": {
+    "summary": "В архив",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/unarchive": {
+   "post": {
+    "summary": "Вернуть из архива",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/consent": {
+   "post": {
+    "summary": "Согласие на обработку ПДн",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "state"
+        ],
+        "properties": {
+         "state": {
+          "type": "string",
+          "description": "none | requested | given"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/candidates/{id}/custom": {
+   "post": {
+    "summary": "Значения доп. полей",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "Ключи — id из /custom-fields.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "<id поля>": {
+          "type": "string",
+          "description": "значение; null — очистить"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/candidates/{id}/external": {
+   "post": {
+    "summary": "Привязать внешний id",
+    "tags": [
+     "Соискатели"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "system",
+         "id"
+        ],
+        "properties": {
+         "system": {
+          "type": "string",
+          "description": "retynex, hh, …"
+         },
+         "id": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/applications": {
+   "get": {
+    "summary": "Отклики на вакансии (для синхронизации доски)",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "vacancy_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "candidate_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "status_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "moved_since",
+      "in": "query",
+      "required": false,
+      "description": "RFC 3339",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "description": "moved | created",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/applications": {
+   "get": {
+    "summary": "Отклики соискателя",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Взять на вакансию",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "vacancy_id"
+        ],
+        "properties": {
+         "vacancy_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "status_id": {
+          "type": "integer",
+          "description": "не задан — «Новый отклик»"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/candidates/{id}/status": {
+   "post": {
+    "summary": "Сменить статус",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "Статус двигает соискателя по воронке, пишет историю и событие candidate.status_changed.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "vacancy_id": {
+          "type": "integer",
+          "description": "чей отклик менять (или application_id); без них — последний отклик"
+         },
+         "application_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "status_id": {
+          "type": "integer",
+          "description": "null — «Новый»"
+         },
+         "status_name": {
+          "type": "string",
+          "description": "альтернатива status_id: название в воронке вакансии"
+         },
+         "reason": {
+          "type": "string",
+          "description": "причина отказа (название) для статусов группы «Отказ»"
+         },
+         "reason_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/applications/{id}/status": {
+   "post": {
+    "summary": "Сменить статус отклика",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "status_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "status_name": {
+          "type": "string",
+          "description": ""
+         },
+         "reason": {
+          "type": "string",
+          "description": ""
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/applications/{id}": {
+   "delete": {
+    "summary": "Убрать из вакансии",
+    "tags": [
+     "Отклики и статусы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/activities": {
+   "get": {
+    "summary": "История: звонки, переписка, заметки, этапы",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "description": "note|call|chat|email|meeting|stage|system",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dir",
+      "in": "query",
+      "required": false,
+      "description": "asc | desc (по умолчанию desc)",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Записать звонок / переписку / письмо / заметку",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "kind",
+         "body"
+        ],
+        "properties": {
+         "kind": {
+          "type": "string",
+          "description": "call | chat | email | meeting | note"
+         },
+         "body": {
+          "type": "string",
+          "description": "текст, расшифровка"
+         },
+         "occurred_at": {
+          "type": "string",
+          "description": "RFC 3339; по умолчанию сейчас"
+         },
+         "external_id": {
+          "type": "string",
+          "description": "id записи у вас — повторная отправка вернёт {duplicate:true}, дубля не будет"
+         },
+         "source": {
+          "type": "string",
+          "description": "по умолчанию имя токена"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/activities/{id}": {
+   "delete": {
+    "summary": "Удалить запись истории (не этапы и не системные)",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/scorecards": {
+   "get": {
+    "summary": "Структурные оценки кандидата (рекомендация, критерии 1–5, средний балл)",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Добавить оценку",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "recommendation"
+        ],
+        "properties": {
+         "recommendation": {
+          "type": "string",
+          "description": "strong_yes | yes | no | strong_no"
+         },
+         "criteria": {
+          "type": "object",
+          "description": "оценки 1–5: skills, experience, communication, motivation, fit"
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         },
+         "vacancy_id": {
+          "type": "integer",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tasks": {
+   "get": {
+    "summary": "Напоминания",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "candidate_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "assignee_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "done",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "name": "due_from",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "due_to",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "description": "due",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Создать напоминание",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "title"
+        ],
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": ""
+         },
+         "due_at": {
+          "type": "string",
+          "description": "RFC 3339"
+         },
+         "candidate_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "assignee_id": {
+          "type": "integer",
+          "description": "по умолчанию ответственный за соискателя"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/candidates/{id}/tasks": {
+   "post": {
+    "summary": "Создать напоминание по соискателю",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "title"
+        ],
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": ""
+         },
+         "due_at": {
+          "type": "string",
+          "description": ""
+         },
+         "assignee_id": {
+          "type": "integer",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tasks/{id}": {
+   "patch": {
+    "summary": "Изменить / отметить выполненным",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": ""
+         },
+         "due_at": {
+          "type": "string",
+          "description": ""
+         },
+         "done": {
+          "type": "boolean",
+          "description": ""
+         },
+         "assignee_id": {
+          "type": "integer",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Удалить напоминание",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/interviews": {
+   "get": {
+    "summary": "Собеседования (календарь)",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "RFC 3339, включительно",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "RFC 3339, не включая",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "candidate_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "vacancy_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "interviewer_id",
+      "in": "query",
+      "required": false,
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "description": "planned|confirmed|done|no_show|rescheduled|cancelled",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "description": "date",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, по умолчанию 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "description": "смещение",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Назначить собеседование",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "Двигает соискателя в статус воронки, соответствующий статусу собеседования.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "candidate_id",
+         "scheduled_at"
+        ],
+        "properties": {
+         "candidate_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "scheduled_at": {
+          "type": "string",
+          "description": "RFC 3339"
+         },
+         "vacancy_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "duration_min": {
+          "type": "integer",
+          "description": "5–480"
+         },
+         "kind": {
+          "type": "string",
+          "description": "office | phone | video"
+         },
+         "location": {
+          "type": "string",
+          "description": ""
+         },
+         "interviewer_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         },
+         "status": {
+          "type": "string",
+          "description": "по умолчанию planned"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/interviews/{id}": {
+   "get": {
+    "summary": "Собеседование",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "patch": {
+    "summary": "Изменить / сменить статус собеседования",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "status": {
+          "type": "string",
+          "description": "planned|confirmed|done|no_show|rescheduled|cancelled"
+         },
+         "scheduled_at": {
+          "type": "string",
+          "description": ""
+         },
+         "location": {
+          "type": "string",
+          "description": ""
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Удалить собеседование",
+    "tags": [
+     "История, задачи, собеседования"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/offers": {
+   "get": {
+    "summary": "Офферы соискателя",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Создать оффер",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "description": "Статус accepted переводит соискателя в статус «нанят».",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "position"
+        ],
+        "properties": {
+         "position": {
+          "type": "string",
+          "description": ""
+         },
+         "vacancy_id": {
+          "type": "integer",
+          "description": ""
+         },
+         "salary": {
+          "type": "integer",
+          "description": ""
+         },
+         "start_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "status": {
+          "type": "string",
+          "description": "draft|sent|accepted|declined"
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/offers/{id}": {
+   "patch": {
+    "summary": "Изменить оффер / сменить статус",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "status": {
+          "type": "string",
+          "description": "draft|sent|accepted|declined"
+         },
+         "position": {
+          "type": "string",
+          "description": ""
+         },
+         "salary": {
+          "type": "integer",
+          "description": ""
+         },
+         "start_date": {
+          "type": "string",
+          "description": ""
+         },
+         "comment": {
+          "type": "string",
+          "description": ""
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Удалить оффер",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/candidates/{id}/files": {
+   "get": {
+    "summary": "Файлы соискателя",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "post": {
+    "summary": "Загрузить файл (multipart/form-data, поле file, до 30 МБ)",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  },
+  "/files/{id}": {
+   "get": {
+    "summary": "Скачать файл",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     }
+    }
+   },
+   "delete": {
+    "summary": "Удалить файл",
+    "tags": [
+     "Офферы и файлы"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "x-scope": "write",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "Ошибка в запросе: {\"error\": \"…\"}"
+     },
+     "401": {
+      "description": "Нет или неверный токен"
+     },
+     "404": {
+      "description": "Не найдено"
+     },
+     "403": {
+      "description": "Токен только для чтения"
+     }
+    }
+   }
+  }
+ }
+}

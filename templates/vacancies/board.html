@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ vacancy.title }} · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import stars, badge, reject_dialog, icon, avatar %}
+<a href="/vacancies" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">{{ icon("chevron-left", "ic-sm") }} Вакансии</a>
+<div class="mt-1 flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="text-xl font-semibold tracking-tight">{{ vacancy.title }}</h1>
+      {{ badge(vacancy.status|vac_status_ru, vacancy.status|badge_cls) }}
+    </div>
+    <div class="mt-0.5 text-sm text-slate-500">
+      {{ vacancy.city or "" }}{% if vacancy.address %} · {{ vacancy.address }}{% endif %}
+      {% if vacancy.salary_from or vacancy.salary_to %} · {% if vacancy.salary_from %}от {{ vacancy.salary_from|money }}{% endif %}{% if vacancy.salary_to %} до {{ vacancy.salary_to|money }}{% endif %} ₽{% endif %}
+    </div>
+    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <span>Принято: <b class="{{ 'text-emerald-600' if hired >= vacancy.plan_hires else '' }}">{{ hired }} / {{ vacancy.plan_hires }}</b></span>
+      <span class="text-slate-500">Кандидатов: {{ total }}</span>
+      <span class="text-slate-500">Воронка: {{ vacancy.funnel_name }}</span>
+      {% if vacancy.owner_name %}<span class="text-slate-500">Рекрутёр: {{ vacancy.owner_name }}</span>{% endif %}
+      {% if vacancy.deadline %}<span class="text-slate-500">Срок: {{ vacancy.deadline|dd }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/vacancies/{{ vacancy.id }}/edit" class="btn">{{ icon("pencil") }} Изменить</a>
+    <form method="post" action="/vacancies/{{ vacancy.id }}/status" class="flex gap-2">
+      {% if vacancy.status == "active" %}
+      <button name="status" value="paused" class="btn">На паузу</button>
+      <button name="status" value="archived" class="btn btn-danger" data-confirm="Отправить вакансию в архив?">В архив</button>
+      {% else %}
+      <button name="status" value="active" class="btn">Сделать активной</button>
+      {% endif %}
+    </form>
+    <button type="button" class="btn btn-primary" data-open="add-dlg">{{ icon("plus") }} Кандидат</button>
+  </div>
+</div>
+
+
+<div class="card mt-3 p-3 text-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="inline-flex items-center gap-1.5 font-medium">{{ icon("link", "ic-sm") }} Ссылка для откликов</span>
+    {% if vacancy.apply_token %}
+    <input class="input !w-80 !py-1 font-mono text-xs" readonly data-abs="/apply/{{ vacancy.apply_token }}" id="apply-url">
+    <button type="button" class="btn btn-sm" data-copy-from="apply-url">Копировать</button>
+    <a class="btn btn-sm" href="/apply/{{ vacancy.apply_token }}" target="_blank">Открыть</a>
+    <form method="post" action="/vacancies/{{ vacancy.id }}/apply-link" class="flex gap-1">
+      <button name="action" value="regenerate" class="btn btn-sm" data-confirm="Старая ссылка перестанет работать. Продолжить?">Новая ссылка</button>
+      <button name="action" value="disable" class="btn btn-sm btn-danger">Выключить</button>
+    </form>
+    <span class="text-xs text-slate-400">Отклики попадают в колонку «Новые отклики». Размещайте на сайте, в Instagram, Telegram-канале, Avito.</span>
+    {% else %}
+    <form method="post" action="/vacancies/{{ vacancy.id }}/apply-link"><button name="action" value="enable" class="btn btn-sm">Включить публичную форму отклика</button></form>
+    <span class="text-xs text-slate-400">Страница с описанием вакансии и формой: кандидаты сами попадают в базу.</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="mt-4 flex items-start gap-3 overflow-x-auto pb-4">
+  {% for col in columns %}{% if col.grp not in ["reject", "reserve"] %}
+  <section class="w-72 shrink-0 rounded-xl bg-slate-100 p-2">
+    <header class="flex items-center justify-between px-2 py-1.5">
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="dot c-{{ col.color }} h-2.5 w-2.5"></span>
+        <h3 class="truncate text-sm font-semibold" title="{{ col.name }}">{{ col.name }}</h3>
+      </div>
+      <span class="num rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-slate-600" data-count="{{ col.id }}">{{ col.cards|length }}</span>
+    </header>
+    <div class="space-y-2 p-0.5" data-col="{{ col.id }}" data-grp="{{ col.grp }}">
+      {% for c in col.cards %}
+      {% set d = c.moved_at|days_ago %}
+      <article data-app="{{ c.id }}" data-cid="{{ c.candidate_id }}" class="kcard cursor-grab select-none text-sm active:cursor-grabbing {{ 'hot' if (c.next_task and c.next_task|overdue) else ('stale' if (col.grp == 'work' and d >= stale_days) else '') }}">
+        <div class="flex items-start gap-2.5">
+          {{ avatar(c.full_name, "h-8 w-8 text-[11px]") }}
+          <div class="min-w-0 flex-1">
+            <a href="/candidates/{{ c.candidate_id }}" class="block truncate font-medium leading-snug hover:text-brand-600">{{ c.full_name }}</a>
+            <div class="truncate text-xs text-slate-500">{{ c.job_title or "" }}{% if c.job_title and c.city %} · {% endif %}{{ c.city or "" }}</div>
+          </div>
+          {% if c.rating %}<span class="num inline-flex items-center gap-0.5 text-xs font-semibold text-amber-600">★{{ c.rating }}</span>{% endif %}
+        </div>
+        {% if c.tags %}<div class="mt-2 flex flex-wrap gap-1">{% for t in c.tags[:3] %}<span class="chip">#{{ t }}</span>{% endfor %}</div>{% endif %}
+        {% if c.next_interview %}<div class="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} {{ c.next_interview|dt("%d.%m %H:%M") }}</div>{% endif %}
+        <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+          <span class="inline-flex items-center gap-1 {{ 'text-amber-600 font-medium' if (col.grp == 'work' and d >= stale_days) else '' }}" title="Сколько дней в этом статусе">{{ icon("hourglass", "ic-sm") }}{{ d }} дн.</span>
+          {% if c.next_task %}<span class="inline-flex items-center gap-1 {{ 'text-rose-600 font-medium' if c.next_task|overdue else '' }}" title="Напоминание">{{ icon("clock", "ic-sm") }}{{ c.next_task|dt("%d.%m %H:%M") }}</span>
+          {% elif c.last_contact %}<span class="inline-flex items-center gap-1" title="Последний контакт">{{ icon("message-square", "ic-sm") }}{{ c.last_contact|ago }}</span>{% else %}<span>нет контактов</span>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}{% endfor %}
+</div>
+
+{# Отказы и резерв — компактные зоны сброса под доской: до них не нужно скроллить вбок #}
+<div class="mt-2">
+  <h2 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Перетащите сюда: резерв и отказ</h2>
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+    {% for col in columns %}{% if col.grp in ["reject", "reserve"] %}
+    <section class="rounded-xl border-2 border-dashed {{ 'border-rose-200 bg-rose-50/40' if col.grp == 'reject' else 'border-amber-200 bg-amber-50/40' }} p-2">
+      <header class="flex items-center justify-between px-1 pb-1">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="dot c-{{ col.color }} h-2.5 w-2.5"></span>
+          <h3 class="truncate text-xs font-semibold" title="{{ col.name }}">{{ col.name }}</h3>
+        </div>
+        <span class="num rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-slate-600" data-count="{{ col.id }}">{{ col.cards|length }}</span>
+      </header>
+      <div class="min-h-[3rem] space-y-1 p-0.5" data-col="{{ col.id }}" data-grp="{{ col.grp }}">
+        {% for c in col.cards %}
+        <article data-app="{{ c.id }}" data-cid="{{ c.candidate_id }}" class="card cursor-grab select-none px-2.5 py-1.5 text-xs shadow-sm active:cursor-grabbing">
+          <a href="/candidates/{{ c.candidate_id }}" class="font-medium hover:text-brand-600">{{ c.full_name }}</a>
+          <span class="text-slate-400">{{ c.job_title or "" }}</span>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}{% endfor %}
+  </div>
+</div>
+
+<dialog id="add-dlg" class="w-full max-w-lg">
+  <div class="p-5">
+    <div class="flex items-center justify-between">
+      <h3 class="font-semibold">Добавить кандидата в вакансию</h3>
+      <button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon("x") }}</button>
+    </div>
+    <input class="input mt-3" type="search" name="q" placeholder="Имя, телефон, должность, навык…" autocomplete="off"
+           hx-get="/vacancies/{{ vacancy.id }}/search" hx-trigger="input delay:250ms, load" hx-target="#found">
+    <div id="found" class="mt-3 max-h-80 overflow-y-auto"></div>
+    <div class="mt-3 text-sm text-slate-500">Нет в базе? <a href="/candidates/new" class="text-brand-600 hover:underline">Создать соискателя</a> · <a href="/candidates/import" class="text-brand-600 hover:underline">Импорт Excel/CSV</a></div>
+  </div>
+</dialog>
+{{ reject_dialog(reasons) }}
+{% endblock %}

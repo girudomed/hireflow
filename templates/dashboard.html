@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Картина дня · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import badge, icon %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">{{ greeting }}, {{ user.name|first_word }}</h1>
+    <p class="text-sm text-slate-500">Сегодня {{ today_str }} · вот что требует вашего внимания</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a href="/candidates/new" class="btn btn-primary">{{ icon("plus") }} Соискатель</a>
+    <a href="/vacancies/new" class="btn">{{ icon("briefcase-business") }} Вакансия</a>
+    <a href="/interviews" class="btn">{{ icon("calendar-days") }}<span class="hidden sm:inline"> Календарь</span></a>
+  </div>
+</div>
+
+{# ── Пустая система: чек-лист запуска ── #}
+{% if n_all == 0 and not vacancies %}
+<section class="card mt-5 p-6">
+  <h2 class="text-lg font-semibold">Начнём: четыре шага до первого найма</h2>
+  <p class="mt-1 text-sm text-slate-500">Система пустая и готова к работе. Отметьте то, что нужно вам.</p>
+  <ol class="mt-4 grid gap-3 sm:grid-cols-2">
+    <li><a href="/vacancies/new" class="card flex items-start gap-3 p-4 hover:border-brand-500"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 font-semibold text-brand-600">1</span><span><b class="block">Создайте вакансию</b><span class="text-sm text-slate-500">План найма, срок, адрес — и включите публичную форму отклика</span></span></a></li>
+    <li><a href="/candidates/import" class="card flex items-start gap-3 p-4 hover:border-brand-500"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 font-semibold text-brand-600">2</span><span><b class="block">Загрузите базу из Excel</b><span class="text-sm text-slate-500">Дубли по телефону и email пропускаются сами</span></span></a></li>
+    <li><a href="/settings" class="card flex items-start gap-3 p-4 hover:border-brand-500"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 font-semibold text-brand-600">3</span><span><b class="block">Подгоните воронку</b><span class="text-sm text-slate-500">Статусы, цвета, причины отказа, автоматизации</span></span></a></li>
+    <li><a href="/profile" class="card flex items-start gap-3 p-4 hover:border-brand-500"><span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 font-semibold text-brand-600">4</span><span><b class="block">Защитите вход</b><span class="text-sm text-slate-500">Включите двухфакторную защиту и пригласите команду</span></span></a></li>
+  </ol>
+</section>
+{% endif %}
+
+{# ── Требует внимания ── #}
+{% if n_new or overdue or unconfirmed or stale_total %}
+<section class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Требует внимания">
+  {% if n_new %}<a href="/candidates?st=_new" class="card flex items-center gap-3 p-4 hover:border-emerald-500"><span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">{{ icon("inbox", "ic-lg") }}</span><span><b class="num block text-lg leading-tight">{{ n_new }}</b><span class="text-xs text-slate-500">новых откликов — не просмотрено</span></span></a>{% endif %}
+  {% if overdue %}<a href="/tasks" class="card flex items-center gap-3 p-4 hover:border-rose-500"><span class="grid h-10 w-10 place-items-center rounded-xl bg-rose-50 text-rose-600">{{ icon("clock", "ic-lg") }}</span><span><b class="num block text-lg leading-tight">{{ overdue }}</b><span class="text-xs text-slate-500">просроченных напоминаний</span></span></a>{% endif %}
+  {% if unconfirmed %}<a href="/interviews" class="card flex items-center gap-3 p-4 hover:border-amber-500"><span class="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600">{{ icon("calendar-check", "ic-lg") }}</span><span><b class="num block text-lg leading-tight">{{ unconfirmed }}</b><span class="text-xs text-slate-500">собеседований ждут подтверждения (48 ч)</span></span></a>{% endif %}
+  {% if stale_total %}<a href="/candidates?view=stale" class="card flex items-center gap-3 p-4 hover:border-amber-500"><span class="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600">{{ icon("hourglass", "ic-lg") }}</span><span><b class="num block text-lg leading-tight">{{ stale_total }}</b><span class="text-xs text-slate-500">без движения {{ stale_days }}+ дней</span></span></a>{% endif %}
+</section>
+{% endif %}
+
+<div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <a href="/candidates" class="card p-4 hover:border-brand-500"><div class="text-xs font-medium text-slate-500">Соискателей в базе</div><div class="num mt-1 text-2xl font-semibold">{{ n_all }}</div></a>
+  <a href="/candidates" class="card p-4 hover:border-brand-500"><div class="text-xs font-medium text-slate-500">В работе сейчас</div><div class="num mt-1 text-2xl font-semibold text-brand-600">{{ n_work }}</div></a>
+  <a href="/vacancies" class="card p-4 hover:border-brand-500"><div class="text-xs font-medium text-slate-500">Открытых вакансий</div><div class="num mt-1 text-2xl font-semibold">{{ n_active_vac }}</div></a>
+  <a href="/analytics" class="card p-4 hover:border-brand-500"><div class="text-xs font-medium text-slate-500">Принято за 30 дней</div>
+    <div class="mt-1 flex items-baseline gap-2"><span class="num text-2xl font-semibold stat-up">{{ hired_30 }}</span>{% if hired_prev %}{% set d = ((hired_30 - hired_prev) * 100 / hired_prev)|round|int %}<span class="num text-xs font-medium {{ 'stat-up' if d >= 0 else 'stat-down' }}">{{ "+" if d > 0 }}{{ d }}%</span>{% endif %}</div></a>
+</div>
+
+<div class="mt-5 grid gap-5 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    <div class="flex items-center justify-between p-5 pb-2"><h2 class="text-sm font-semibold">Собеседования сегодня</h2><a href="/interviews" class="text-xs text-brand-600 hover:underline">Календарь</a></div>
+    <ul class="divide-y divide-slate-100 px-5 pb-3">
+      {% for i in interviews %}
+      <li class="flex flex-wrap items-center gap-3 py-3 text-sm">
+        <div class="num w-14 shrink-0 text-base font-semibold">{{ i.scheduled_at|dt("%H:%M") }}</div>
+        <div class="min-w-0 flex-1">
+          <a href="/candidates/{{ i.candidate_id }}" class="font-medium hover:text-brand-600">{{ i.full_name }}</a>
+          <div class="truncate text-xs text-slate-500">{{ i.vacancy_title or "" }}{% if i.location %} · {{ i.location }}{% endif %}</div>
+        </div>
+        {{ badge(i.status|iv_ru, i.status|badge_cls) }}
+      </li>
+      {% else %}
+      <li class="py-10 text-center text-sm text-slate-400">{{ icon("calendar-days", "ic-lg") }}<div class="mt-2">На сегодня собеседований нет</div></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="card p-5">
+    <div class="flex items-center justify-between"><h2 class="text-sm font-semibold">Мои напоминания</h2><a href="/tasks" class="text-xs text-brand-600 hover:underline">Все</a></div>
+    {% if overdue %}<div class="mt-2 rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-700">Просрочено: {{ overdue }}</div>{% endif %}
+    <ul class="mt-2 divide-y divide-slate-100">
+      {% for t in tasks %}{% include "_task_row.html" %}{% else %}
+      <li class="py-8 text-center text-sm text-slate-400">{{ icon("circle-check", "ic-lg") }}<div class="mt-2">На сегодня дел нет</div></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+{% if stale %}
+<section class="card mt-5">
+  <div class="flex items-center justify-between p-5 pb-2"><div><h2 class="text-sm font-semibold">Застряли в воронке</h2><p class="text-xs text-slate-500">В рабочих статусах без движения {{ stale_days }}+ дней — стоит вернуться к ним</p></div></div>
+  <ul class="grid gap-x-6 px-5 pb-4 sm:grid-cols-2">
+    {% for c in stale %}<li class="border-b border-slate-100 py-2.5 last:border-0"><a href="/candidates/{{ c.id }}" class="flex items-center justify-between gap-3 text-sm hover:text-brand-600"><span class="min-w-0 truncate font-medium">{{ c.full_name }}</span><span class="shrink-0 text-xs text-slate-500">{{ c.status_name }} · <b class="num text-amber-600">{{ c.days }} дн.</b></span></a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card mt-5">
+  <div class="flex items-center justify-between p-5 pb-3"><h2 class="text-sm font-semibold">Вакансии: ход закрытия</h2><a href="/vacancies" class="text-xs text-brand-600 hover:underline">Все вакансии</a></div>
+  <div class="table-wrap"><table class="min-w-full">
+    <thead><tr class="border-y border-slate-200"><th class="th">Вакансия</th><th class="th">Закрытие плана</th><th class="th text-right">Кандидатов</th><th class="th text-right">В работе</th><th class="th">Срок</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for v in vacancies %}
+      {% set pct = ((v.hired * 100 / v.plan_hires)|round|int) if v.plan_hires else 0 %}
+      <tr class="hover:bg-slate-50">
+        <td class="td"><a href="/vacancies/{{ v.id }}" class="font-medium hover:text-brand-600">{{ v.title }}</a><div class="text-xs text-slate-400">{{ v.city or "" }} · {{ v.days }} дн. в работе</div></td>
+        <td class="td min-w-[10rem]"><div class="flex items-center gap-2"><span class="bar flex-1"><i style="width:{{ [pct, 100]|min }}%;background:rgb(var({{ '--emerald-500' if pct >= 100 else '--brand-500' }}))"></i></span><span class="num w-12 text-right text-xs"><b>{{ v.hired }}</b>/{{ v.plan_hires }}</span></div></td>
+        <td class="td num text-right">{{ v.total }}</td><td class="td num text-right">{{ v.in_work }}</td>
+        <td class="td whitespace-nowrap text-sm text-slate-500">{{ (v.deadline|dd) if v.deadline else "—" }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="px-5 py-10 text-center text-sm text-slate-400">Активных вакансий нет. <a href="/vacancies/new" class="text-brand-600 hover:underline">Создать</a></td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card mt-5 p-5">
+  <h2 class="text-sm font-semibold">Последние события</h2>
+  <ul class="mt-2 divide-y divide-slate-100">
+    {% for r in recent %}
+    <li class="flex items-start gap-3 py-2.5 text-sm">
+      <span class="mt-0.5 text-slate-400">{{ icon(r.kind|kind_icon, "ic-sm") }}</span>
+      <div class="min-w-0 flex-1"><a href="/candidates/{{ r.candidate_id }}" class="font-medium hover:text-brand-600">{{ r.candidate_name }}</a><span class="text-slate-500"> — {{ r.body|trunc(110) }}</span></div>
+      <div class="shrink-0 text-xs text-slate-400">{{ r.occurred_at|ago }}{% if r.user_name %} · {{ r.user_name }}{% endif %}</div>
+    </li>
+    {% else %}
+    <li class="py-6 text-center text-sm text-slate-400">Событий пока нет</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

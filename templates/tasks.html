@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Напоминания · HireFlow{% endblock %}
+{% block content %}
+<h1 class="text-xl font-semibold tracking-tight">Напоминания</h1>
+
+<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap gap-1.5 text-sm">
+    {% for tab in [["open", "Открытые"], ["overdue", "Просроченные"], ["done", "Выполненные"]] %}
+    <a href="/tasks?scope={{ scope }}&state={{ tab[0] }}" class="rounded-lg px-3 py-1.5 {{ 'bg-ink text-surface' if state == tab[0] else 'bg-surface text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100' }}">{{ tab[1] }}</a>
+    {% endfor %}
+  </div>
+  <div class="flex gap-1.5 text-sm">
+    {% for tab in [["mine", "Мои"], ["all", "Все"]] %}
+    <a href="/tasks?scope={{ tab[0] }}&state={{ state }}" class="rounded-lg px-3 py-1.5 {{ 'bg-accent text-white' if scope == tab[0] else 'bg-surface text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100' }}">{{ tab[1] }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<form method="post" action="/tasks" class="card mt-3 flex flex-wrap gap-2 p-3">
+  <input class="input min-w-0 flex-1" name="title" placeholder="Новое напоминание: позвонить, написать, подготовить оффер…" required aria-label="Название">
+  <input class="input !w-auto" type="datetime-local" name="due" aria-label="Срок">
+  <button class="btn btn-primary">Добавить</button>
+</form>
+
+{% for g in groups %}
+<section class="mt-4">
+  <h2 class="mb-1 text-xs font-semibold uppercase tracking-wide text-{{ g.tone }}-600">{{ g.title }} · {{ g.tasks|length }}</h2>
+  <ul class="card divide-y divide-slate-100 px-4">
+    {% for t in g.tasks %}{% include "_task_row.html" %}{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% if empty %}<div class="card mt-4 py-12 text-center text-sm text-slate-400">Здесь пусто</div>{% endif %}
+{% endblock %}

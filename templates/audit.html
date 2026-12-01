@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Журнал действий · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div><h1 class="text-xl font-semibold tracking-tight">Журнал действий</h1><p class="text-sm text-slate-500">Кто, что и когда сделал в системе. Записи нельзя изменить или удалить из интерфейса.</p></div>
+  <a href="/audit.csv?{{ qs }}" class="btn">{{ icon("download") }} Выгрузить CSV</a>
+</div>
+<form method="get" class="card mt-4 flex flex-wrap items-end gap-2 p-3">
+  <label class="min-w-[12rem] flex-1"><span class="label">Поиск</span><input class="input" name="q" value="{{ f.q }}" placeholder="Описание, пользователь, IP"></label>
+  <label><span class="label">Действие</span><select class="input" name="action"><option value="">Все</option>{% for a in actions %}<option value="{{ a.key }}" {% if f.action == a.key %}selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></label>
+  <label><span class="label">Пользователь</span><select class="input" name="user"><option value="">Все</option>{% for u in users %}<option value="{{ u.id }}" {% if f.user == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+  <label><span class="label">С</span><input class="input" type="date" name="from" value="{{ f.from }}"></label>
+  <label><span class="label">По</span><input class="input" type="date" name="to" value="{{ f.to }}"></label>
+  <button class="btn btn-primary">Найти</button><a href="/audit" class="btn btn-ghost">Сбросить</a>
+</form>
+<div class="card mt-3 overflow-hidden">
+  <div class="table-wrap"><table class="min-w-full">
+    <thead><tr class="border-b border-slate-200"><th class="th">Время</th><th class="th">Пользователь</th><th class="th">Действие</th><th class="th">Описание</th><th class="th hidden md:table-cell">IP</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for r in rows %}<tr class="hover:bg-slate-50">
+        <td class="td num whitespace-nowrap text-[13px] text-slate-600">{{ r.at|dt("%d.%m.%Y %H:%M:%S") }}</td>
+        <td class="td whitespace-nowrap text-[13px]">{{ r.user_name or "система" }}</td>
+        <td class="td whitespace-nowrap"><span class="sbadge {{ 'c-rose' if 'failed' in r.action or 'delete' in r.action or r.action == '2fa_off' else ('c-emerald' if r.action == 'login' else 'c-slate') }}">{{ r.action_ru }}</span></td>
+        <td class="td text-[13px] text-slate-700">{% if r.entity == "candidate" and r.entity_id %}<a class="text-brand-600 hover:underline" href="/candidates/{{ r.entity_id }}">{{ r.summary }}</a>{% else %}{{ r.summary }}{% endif %}</td>
+        <td class="td num hidden text-xs text-slate-400 md:table-cell">{{ r.ip }}</td></tr>
+      {% else %}<tr><td colspan="5" class="px-4 py-12 text-center text-sm text-slate-400">Записей не найдено</td></tr>{% endfor %}
+    </tbody></table></div>
+  <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-600"><div>Записей: <b class="num">{{ total }}</b></div>
+    {% if pages > 1 %}<div class="flex items-center gap-2">{% if page > 1 %}<a class="btn btn-sm" href="/audit?{{ qs }}&page={{ page - 1 }}">Назад</a>{% endif %}<span class="num">{{ page }} / {{ pages }}</span>{% if page < pages %}<a class="btn btn-sm" href="/audit?{{ qs }}&page={{ page + 1 }}">Вперёд</a>{% endif %}</div>{% endif %}</div>
+</div>
+{% endblock %}

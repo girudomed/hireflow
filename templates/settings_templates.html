@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Шаблоны сообщений · HireFlow{% endblock %}
+{% block content %}
+<h1 class="text-xl font-semibold tracking-tight">Настройки</h1>
+{% include "_settings_tabs.html" %}
+<div class="mt-4 max-w-3xl space-y-4">
+  <p class="text-sm text-slate-500">Заготовки для быстрой отправки соискателю из карточки (кнопка «Написать»). Подстановки:
+    <code class="rounded bg-slate-100 px-1">{имя}</code> <code class="rounded bg-slate-100 px-1">{фио}</code>
+    <code class="rounded bg-slate-100 px-1">{вакансия}</code> <code class="rounded bg-slate-100 px-1">{адрес}</code>
+    <code class="rounded bg-slate-100 px-1">{дата}</code> <code class="rounded bg-slate-100 px-1">{рекрутёр}</code>.
+    Дата и адрес берутся из ближайшего собеседования, иначе из вакансии.</p>
+  <form method="post" action="/settings/templates" class="card space-y-2 p-4">
+    <h3 class="text-sm font-semibold">Новый шаблон</h3>
+    <input class="input" name="name" placeholder="Название, например: Приглашение на собеседование" required>
+    <textarea class="input" name="body" rows="4" placeholder="Текст сообщения" required></textarea>
+    <button class="btn btn-primary">Добавить</button>
+  </form>
+  {% for t in templates %}
+  <form method="post" action="/settings/templates/{{ t.id }}" class="card space-y-2 p-4">
+    <input class="input font-medium" name="name" value="{{ t.name }}" required>
+    <textarea class="input" name="body" rows="4" required>{{ t.body }}</textarea>
+    <div class="flex gap-2">
+      <button class="btn btn-primary">Сохранить</button>
+      <button class="btn btn-danger" formaction="/settings/templates/{{ t.id }}/delete" data-confirm="Удалить шаблон?">Удалить</button>
+    </div>
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

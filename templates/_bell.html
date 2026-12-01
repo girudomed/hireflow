@@ -1,0 +1,35 @@
+{% import "_macros.html" as m %}
+<div class="max-h-[70vh] overflow-y-auto">
+  <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3"><span class="text-sm font-semibold">Что требует внимания</span><a href="/tasks" class="text-xs text-brand-600 hover:underline">Все задачи</a></div>
+  {% if not tasks and not ivs and not n_new and not stale %}
+    <div class="px-4 py-10 text-center text-sm text-slate-400">{{ m.icon("circle-check", "ic-lg") }}<div class="mt-2">Всё под контролем</div></div>
+  {% endif %}
+  {% if tasks %}
+  <div class="px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Напоминания</div>
+  <ul class="px-2 pb-2">{% for t in tasks %}
+    <li><a href="{{ '/candidates/' ~ t.candidate_id if t.candidate_id else '/tasks' }}" class="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+      <span class="mt-0.5 {{ 'text-rose-600' if t.due_at|overdue else 'text-amber-600' }}">{{ m.icon("clock", "ic-sm") }}</span>
+      <span class="min-w-0 flex-1"><span class="block truncate text-sm">{{ t.title }}</span>
+        <span class="block truncate text-xs {{ 'text-rose-600' if t.due_at|overdue else 'text-slate-400' }}">{{ t.due_at|dt("%d.%m %H:%M") }}{% if t.candidate_name %} · {{ t.candidate_name }}{% endif %}{% if t.due_at|overdue %} · просрочено{% endif %}</span></span>
+    </a></li>{% endfor %}</ul>
+  {% endif %}
+  {% if ivs %}
+  <div class="px-4 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Собеседования в ближайшие сутки</div>
+  <ul class="px-2 pb-2">{% for i in ivs %}
+    <li><a href="/candidates/{{ i.candidate_id }}" class="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+      <span class="mt-0.5 text-indigo-600">{{ m.icon("calendar-days", "ic-sm") }}</span>
+      <span class="min-w-0 flex-1"><span class="block truncate text-sm">{{ i.full_name }}</span><span class="block truncate text-xs text-slate-400">{{ i.scheduled_at|dt("%d.%m %H:%M") }}{% if i.vacancy_title %} · {{ i.vacancy_title }}{% endif %}</span></span>
+    </a></li>{% endfor %}</ul>
+  {% endif %}
+  {% if n_new %}
+  <a href="/candidates?st=_new" class="flex items-center gap-3 border-t border-slate-100 px-4 py-3 hover:bg-slate-50"><span class="text-emerald-600">{{ m.icon("inbox", "ic-sm") }}</span><span class="text-sm">Новых откликов: <b>{{ n_new }}</b> — ещё не просмотрены</span></a>
+  {% endif %}
+  {% if stale %}
+  <div class="border-t border-slate-100 px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Без движения {{ stale_days }}+ дн. · {{ stale_total }}</div>
+  <ul class="px-2 pb-2">{% for c in stale %}
+    <li><a href="/candidates/{{ c.id }}" class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
+      <span class="text-amber-600">{{ m.icon("hourglass", "ic-sm") }}</span>
+      <span class="min-w-0 flex-1"><span class="block truncate text-sm">{{ c.full_name }}</span><span class="block truncate text-xs text-slate-400">{{ c.status_name }} · {{ c.days }} дн.</span></span>
+    </a></li>{% endfor %}</ul>
+  {% endif %}
+</div>

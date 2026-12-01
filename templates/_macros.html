@@ -1,0 +1,51 @@
+{% macro icon(name, cls="") %}<svg class="ic {{ cls }}" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-{{ name }}"></use></svg>{% endmacro %}
+
+{% macro avatar(name, size="h-9 w-9 text-sm") %}<span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700">{{ name|initials }}</span>{% endmacro %}
+
+{% macro stars(n) %}<span class="whitespace-nowrap text-sm leading-none" title="Оценка {{ n }}/5">{% for i in range(5) %}{% if i < n %}<span class="text-amber-400">★</span>{% else %}<span class="text-slate-300">★</span>{% endif %}{% endfor %}</span>{% endmacro %}
+
+{% macro badge(text, cls) %}<span class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ cls }}">{{ text }}</span>{% endmacro %}
+
+{# Цветной бейдж статуса воронки; нет названия — «Нет статуса» #}
+{% macro status_badge(name, color) %}{% if name %}<span class="sbadge c-{{ color }}">{{ name }}</span>{% else %}<span class="sbadge c-slate">Нет статуса</span>{% endif %}{% endmacro %}
+
+{# Выпадающий список статусов воронки, по изменению уходит запрос (static/app.js) #}
+{% macro status_select(statuses, funnel_id, current_id, current_name, cid, app_id, groups, reload) %}
+<select aria-label="Статус" class="js-status input !py-1 text-xs font-medium" data-cid="{{ cid }}" {% if app_id %}data-app="{{ app_id }}"{% endif %} {% if reload %}data-reload="1"{% endif %} data-prev="{{ current_id if current_id else '' }}">
+  <option value="">— нет статуса —</option>
+  {% for g in groups %}
+  <optgroup label="{{ g.label }}">
+    {% for s in statuses %}{% if s.funnel_id == funnel_id and s.grp == g.key %}
+    <option value="{{ s.id }}" data-grp="{{ s.grp }}" {% if s.id == current_id or (current_name and s.name == current_name) %}selected{% endif %}>{{ s.name }}</option>
+    {% endif %}{% endfor %}
+  </optgroup>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{# Диалог «Причина отказа» — открывается из app.js при выборе статуса группы «Отказ» #}
+{% macro reject_dialog(reasons) %}
+<dialog id="reject-dlg" class="w-full max-w-md">
+  <form id="reject-form" class="space-y-3 p-5">
+    <h3 class="font-semibold">Причина отказа</h3>
+    <select name="reason_id" class="input" aria-label="Причина отказа">
+      <option value="">— не указана —</option>
+      {% for r in reasons %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}
+    </select>
+    <textarea name="comment" rows="3" class="input" placeholder="Комментарий (необязательно)"></textarea>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn" data-reject-cancel>Отмена</button>
+      <button class="btn btn-primary">Отказать</button>
+    </div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro field(name, label, value="", type="text", placeholder="", list="", required=false) %}
+<label class="block">
+  <span class="label">{{ label }}{% if required %} <span class="text-rose-500">*</span>{% endif %}</span>
+  <input class="input" type="{{ type }}" name="{{ name }}" value="{{ value if value is not none else '' }}" placeholder="{{ placeholder }}"{% if list %} list="{{ list }}"{% endif %}{% if required %} required{% endif %}>
+</label>
+{% endmacro %}
+
+{% macro money(v, cur) %}{% if v %}{{ v|money }}&nbsp;{{ "₽" if cur == "RUB" else cur }}{% endif %}{% endmacro %}

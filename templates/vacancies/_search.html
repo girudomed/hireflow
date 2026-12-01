@@ -1,0 +1,13 @@
+<ul class="divide-y divide-slate-100">
+  {% for f in found %}
+  <li class="flex items-center justify-between gap-3 py-2">
+    <div class="min-w-0">
+      <div class="truncate text-sm font-medium">{{ f.full_name }}</div>
+      <div class="truncate text-xs text-slate-500">{{ f.job_title or "" }}{% if f.job_title and f.city %} · {% endif %}{{ f.city or "" }}</div>
+    </div>
+    <button class="btn btn-sm shrink-0" hx-post="/vacancies/{{ vid }}/add" hx-vals='{"candidate_id": "{{ f.id }}"}' hx-swap="none">Добавить</button>
+  </li>
+  {% else %}
+  <li class="py-6 text-center text-sm text-slate-400">Никого не нашли среди тех, кто ещё не в этой вакансии</li>
+  {% endfor %}
+</ul>

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Соискатели · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import reject_dialog, icon %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Соискатели</h1>
+    <p class="text-sm text-slate-500">Единая база: воронка, поиск, фильтры и сортировка по любой колонке</p>
+  </div>
+  <div class="flex items-center gap-2">
+    <details class="relative">
+      <summary class="btn cursor-pointer">{{ icon("ellipsis") }}<span class="hidden sm:inline">Данные</span></summary>
+      <div class="pop right-0 mt-1 w-60 py-1">
+        <a href="/candidates/import" class="menu-item">{{ icon("upload", "ic-sm") }} Импорт из Excel / CSV</a>
+        <a id="export-xlsx" href="{{ export_url|replace('export.csv', 'export.xlsx') }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в Excel</a>
+        <a id="export-link" href="{{ export_url }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в CSV</a>
+        <a href="/candidates/duplicates" class="menu-item">{{ icon("git-merge", "ic-sm") }} Найти дубли и объединить</a>
+      </div>
+    </details>
+    <a href="/candidates/new" class="btn btn-primary">{{ icon("plus") }} Соискатель</a>
+  </div>
+</div>
+
+<form id="filters" class="card mt-4 p-3"
+      hx-get="/candidates" hx-target="#results" hx-push-url="true" hx-trigger="input delay:300ms, submit">
+  <input type="hidden" name="st" value="{{ f.st }}"><input type="hidden" name="view" value="{{ f.view }}">
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative min-w-[14rem] flex-1">
+      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">{{ icon("search", "ic-sm") }}</span>
+      <input class="input !pl-9" type="search" name="q" value="{{ f.q }}" placeholder="Имя, телефон, email, должность, навык…" autocomplete="off" aria-label="Поиск">
+    </div>
+    <select class="input !w-auto max-w-[14rem]" name="vacancy" aria-label="Вакансия">
+      <option value="">Вакансия: любая</option>
+      {% for v in vacancies %}<option value="{{ v.id }}" {% if f.vacancy == v.id %}selected{% endif %}>{{ v.title }}</option>{% endfor %}
+    </select>
+    <select class="input !w-auto" name="source" aria-label="Источник">
+      <option value="">Источник: любой</option>
+      {% for s in sources %}<option value="{{ s }}" {% if f.source == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <details class="relative" {% if f.city or f.exp or f.tag or f.owner or f.archived == "1" %}open{% endif %}>
+      <summary class="btn cursor-pointer">{{ icon("funnel", "ic-sm") }} Ещё</summary>
+      <div class="pop right-0 z-40 mt-1 w-72 space-y-2 p-3">
+        <label class="block"><span class="label">Город</span><select class="input" name="city"><option value="">любой</option>{% for s in cities %}<option value="{{ s }}" {% if f.city == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+        <label class="block"><span class="label">Стаж</span><select class="input" name="exp"><option value="">любой</option>{% for e in experiences %}<option value="{{ e.key }}" {% if f.exp == e.key %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select></label>
+        <label class="block"><span class="label">Метка</span><select class="input" name="tag"><option value="">любая</option>{% for s in tags %}<option value="{{ s }}" {% if f.tag == s %}selected{% endif %}>#{{ s }}</option>{% endfor %}</select></label>
+        <label class="block"><span class="label">Ответственный</span><select class="input" name="owner"><option value="">любой</option>{% for u in owners %}<option value="{{ u.id }}" {% if f.owner == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+        <label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="archived" value="1" {% if f.archived == "1" %}checked{% endif %}> Показать архив</label>
+      </div>
+    </details>
+    {% if f.q or f.vacancy or f.source or f.city or f.exp or f.tag or f.owner or f.archived == "1" %}<a href="/candidates{% if f.st %}?st={{ f.st|urlencode }}{% endif %}" class="btn btn-ghost btn-sm">{{ icon("x", "ic-sm") }} Сбросить</a>{% endif %}
+  </div>
+</form>
+
+<div class="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto" aria-label="Быстрые фильтры">
+  {% for v in [["", "Все"], ["mine", "Мои"], ["stale", "Без движения " ~ stale_days ~ "+ дн."], ["overdue", "Просрочены напоминания"], ["nocontact", "Ещё не общались"]] %}
+  <a href="/candidates?view={{ v[0] }}{% if f.st %}&st={{ f.st|urlencode }}{% endif %}" hx-get="/candidates?view={{ v[0] }}{% if f.st %}&st={{ f.st|urlencode }}{% endif %}" hx-target="#results" hx-push-url="true"
+     class="shrink-0 rounded-full border px-3 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if f.view == v[0] else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}">{{ v[1] }}</a>
+  {% endfor %}
+</div>
+<div id="results" class="mt-3">
+  {% include "candidates/_table.html" %}
+</div>
+{{ reject_dialog(reasons) }}
+{% endblock %}
