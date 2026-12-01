@@ -195,6 +195,7 @@ pub fn router(state: S) -> Router {
         .route("/scenario-runs/:id/stop", post(scenarios::stop_run))
         .route("/tasks/:id/outcome", post(scenarios::outcome))
         .route("/candidates/views", post(candidates::create_view))
+        .route("/candidates/:id/med", post(candidates::save_med))
         .route("/candidates/views/:id/delete", post(candidates::delete_view))
         .route(
             "/candidates/import",

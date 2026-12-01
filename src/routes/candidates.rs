@@ -77,6 +77,15 @@ pub struct CandFilter {
     /// воронка для канбана
     #[serde(deserialize_with = "opt_i64")]
     pub funnel: Option<i64>,
+    // ── медицинский профиль ──
+    pub spec: String,
+    #[serde(deserialize_with = "opt_i64")]
+    pub exp_min: Option<i64>,
+    #[serde(deserialize_with = "opt_i64")]
+    pub exp_max: Option<i64>,
+    pub mcat: String,
+    /// график: any | offered | agreed
+    pub sched: String,
 }
 
 impl CandFilter {
@@ -111,6 +120,11 @@ impl CandFilter {
             ("has", self.has.clone()),
             ("mode", self.mode.clone()),
             ("funnel", self.funnel.map(|x| x.to_string()).unwrap_or_default()),
+            ("spec", self.spec.clone()),
+            ("exp_min", self.exp_min.map(|x| x.to_string()).unwrap_or_default()),
+            ("exp_max", self.exp_max.map(|x| x.to_string()).unwrap_or_default()),
+            ("mcat", self.mcat.clone()),
+            ("sched", self.sched.clone()),
         ] {
             if !val.is_empty() {
                 v.push((k.to_string(), val));
@@ -220,6 +234,27 @@ pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
                 .push("))");
         }
     }
+    if !f.spec.is_empty() {
+        qb.push(" AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.med->'specialties') sp WHERE sp = ").push_bind(f.spec.clone()).push(")");
+    }
+    if let Some(v) = f.exp_min {
+        qb.push(" AND NULLIF(c.med->>'exp_years', '')::int >= ").push_bind(v as i32);
+    }
+    if let Some(v) = f.exp_max {
+        qb.push(" AND NULLIF(c.med->>'exp_years', '')::int <= ").push_bind(v as i32);
+    }
+    if !f.mcat.is_empty() {
+        qb.push(" AND c.med->>'category' ILIKE ").push_bind(format!("%{}%", like_escape(&f.mcat)));
+    }
+    match f.sched.as_str() {
+        "any" => {
+            qb.push(" AND c.med ? 'schedule'");
+        }
+        "offered" | "agreed" => {
+            qb.push(" AND c.med->>'schedule_status' = ").push_bind(f.sched.clone());
+        }
+        _ => {}
+    }
     let (day_start, day_end) = today_range();
     match f.iv.as_str() {
         "upcoming" => {
@@ -311,7 +346,7 @@ const LIST_SELECT: &str = "SELECT c.id, c.full_name, c.birth_date, c.email, c.ph
     (SELECT max(a.occurred_at) FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting')) AS last_contact, \
     (SELECT min(t.due_at) FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done) AS next_task, \
     (SELECT v.title FROM applications ap JOIN vacancies v ON v.id = ap.vacancy_id WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS vacancy_title, \
-    (SELECT ap.id FROM applications ap WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS app_id, \
+    (SELECT ap.id FROM applications ap WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS app_id, c.med, \
     (SELECT min(i.scheduled_at) FROM interviews i WHERE i.candidate_id = c.id AND i.status IN ('planned','confirmed','rescheduled') AND i.scheduled_at >= now()) AS next_interview";
 
 #[derive(Serialize, FromRow)]
@@ -343,6 +378,7 @@ pub struct CandidateRow {
     next_task: Option<DateTime<Utc>>,
     vacancy_title: Option<String>,
     app_id: Option<i64>,
+    med: serde_json::Value,
     next_interview: Option<DateTime<Utc>>,
 }
 
@@ -468,6 +504,12 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         if !f.iv.is_empty() { add(ru_label(IV_FILTERS, &f.iv), &["iv"]); }
         if !f.task.is_empty() { add(ru_label(TASK_FILTERS, &f.task), &["task"]); }
         if !f.consent.is_empty() { add(ru_label(CONSENT_FILTERS, &f.consent), &["consent"]); }
+        if !f.spec.is_empty() { add(format!("Специальность: {}", f.spec), &["spec"]); }
+        if f.exp_min.is_some() || f.exp_max.is_some() {
+            add(format!("Стаж врача: {}–{} лет", f.exp_min.map(|x| x.to_string()).unwrap_or_default(), f.exp_max.map(|x| x.to_string()).unwrap_or_default()), &["exp_min", "exp_max"]);
+        }
+        if !f.mcat.is_empty() { add(format!("Категория: {}", if f.mcat == "Высш" { "Высшая категория" } else { f.mcat.as_str() }), &["mcat"]); }
+        if !f.sched.is_empty() { add(ru_label(&[("any", "График указан"), ("offered", "Предложил график"), ("agreed", "Согласен на график")], &f.sched), &["sched"]); }
         if !f.has.is_empty() { add(ru_label(HAS_FILTERS, &f.has), &["has"]); }
         if f.archived == "1" { add("Архив".to_string(), &["archived"]); }
         if !f.view.is_empty() { add(ru_label(&[("mine", "Мои"), ("stale", "Без движения"), ("overdue", "Просрочены напоминания"), ("nocontact", "Ещё не общались")], &f.view), &["view"]); }
@@ -547,13 +589,14 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
     let sources = distinct(&s.db, "SELECT DISTINCT source FROM candidates WHERE source IS NOT NULL AND source <> '' ORDER BY 1").await?;
     let cities = distinct(&s.db, "SELECT DISTINCT city FROM candidates WHERE city IS NOT NULL AND city <> '' ORDER BY 1").await?;
     let tags = distinct(&s.db, "SELECT t FROM (SELECT DISTINCT unnest(tags) AS t FROM candidates) x ORDER BY t").await?;
+    let specs = distinct(&s.db, "SELECT sp FROM (SELECT DISTINCT jsonb_array_elements_text(med->'specialties') AS sp FROM candidates WHERE med ? 'specialties') x ORDER BY sp").await?;
     render(
         &s,
         "candidates/list.html",
         context! {
             user, nav => "candidates", rows, total, page, pages, f, sorts, qs_base, export_url, htmx,
             statuses, dfunnel, vacancies, reasons, tabs, tab_links, n_all, n_new, n_none,
-            href_all, href_new, href_none, sources, cities, tags, owners, board, columns, board_total, board_funnel,
+            href_all, href_new, href_none, sources, cities, tags, specs, owners, board, columns, board_total, board_funnel,
             per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active, list_href, board_href, current_qs, views, funnels,
             iv_filters => IV_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
             task_filters => TASK_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
@@ -579,6 +622,7 @@ pub async fn export_data(s: &S, f: &CandFilter) -> anyhow::Result<(Vec<&'static 
     let head = vec![
         "ФИО", "Дата рождения", "Email", "Телефон", "Telegram", "Город", "Должность", "Прошлое место", "Стаж",
         "Зарплата", "Источник", "Статус", "Вакансия", "Теги", "Ответственный", "Последний контакт", "Создан",
+        "Специальности", "Стаж (лет)", "Категория", "График", "Занятость",
     ];
     let mut data = Vec::with_capacity(rows.len());
     for r in &rows {
@@ -605,6 +649,11 @@ pub async fn export_data(s: &S, f: &CandFilter) -> anyhow::Result<(Vec<&'static 
             r.owner_name.clone().unwrap_or_default(),
             fmt(r.last_contact),
             fmt(Some(r.created_at)),
+            r.med.get("specialties").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
+            r.med.get("exp_years").and_then(|v| v.as_i64()).map(|x| x.to_string()).unwrap_or_default(),
+            r.med.get("category").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            r.med.get("schedule").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            r.med.get("employment").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
         ]);
     }
     Ok((head, data))
@@ -766,7 +815,7 @@ pub async fn update_row(db: &PgPool, id: i64, c: &NewCand) -> anyhow::Result<()>
     sqlx::query(
         "UPDATE candidates SET full_name=$2, birth_date=$3, email=$4, phone=$5, telegram=$6, city=$7, job_title=$8, \
          company=$9, experience=$10, salary_expectation=$11, source=$12, link=$13, summary=$14, tags=$15, rating=$16, \
-         owner_id=$17, search=$18, email_norm=$19, phone_norm=$20, updated_at=now() WHERE id=$1",
+         owner_id=$17, search=$18 || ' ' || lower(COALESCE((SELECT string_agg(x, ' ') FROM jsonb_array_elements_text(med->'specialties') x), '')), email_norm=$19, phone_norm=$20, updated_at=now() WHERE id=$1",
     )
     .bind(id)
     .bind(&c.full_name)
@@ -887,6 +936,7 @@ struct CandidateFull {
     archived: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    med: serde_json::Value,
 }
 
 async fn load_candidate(db: &PgPool, id: i64) -> Res<CandidateFull> {
@@ -894,7 +944,7 @@ async fn load_candidate(db: &PgPool, id: i64) -> Res<CandidateFull> {
         "SELECT c.id, c.full_name, c.birth_date, c.email, c.phone, c.telegram, c.city, c.job_title, c.company, c.experience, \
          c.salary_expectation, c.currency, c.source, c.link, c.summary, c.tags, c.rating, c.owner_id, u.name AS owner_name, \
          c.status_id, s.name AS status_name, s.color AS status_color, s.grp AS status_grp, c.consent, c.consent_at, c.custom, \
-         c.archived, c.created_at, c.updated_at \
+         c.archived, c.created_at, c.updated_at, c.med \
          FROM candidates c LEFT JOIN users u ON u.id = c.owner_id LEFT JOIN statuses s ON s.id = c.status_id WHERE c.id = $1",
     )
     .bind(id)
@@ -1349,4 +1399,60 @@ pub async fn create_view(State(s): State<S>, user: User, Form(f): Form<ViewForm>
 pub async fn delete_view(State(s): State<S>, user: User, headers: HeaderMap, Path(id): Path<i64>) -> Res<Redirect> {
     sqlx::query("DELETE FROM saved_views WHERE id = $1 AND (user_id = $2 OR $3)").bind(id).bind(user.id).bind(user.is_admin()).execute(&s.db).await?;
     Ok(back(&headers, "/candidates"))
+}
+
+
+// ───────────────────────── медицинский профиль ─────────────────────────
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct MedForm {
+    specialties: String,
+    #[serde(deserialize_with = "opt_i32")]
+    exp_years: Option<i32>,
+    category: String,
+    #[serde(deserialize_with = "opt_i32")]
+    reviews: Option<i32>,
+    profile_url: String,
+    schedule: String,
+    schedule_status: String,
+    employment: String,
+}
+
+pub async fn save_med(State(s): State<S>, user: User, headers: HeaderMap, Path(id): Path<i64>, Form(f): Form<MedForm>) -> Res<Redirect> {
+    let specs: Vec<String> = f.specialties.split([',', ';', '\n']).map(|x| x.trim()).filter(|x| !x.is_empty()).fold(Vec::new(), |mut acc, x| {
+        let x = x[..x.chars().next().map(|c| c.len_utf8()).unwrap_or(0)].to_uppercase() + &x[x.chars().next().map(|c| c.len_utf8()).unwrap_or(0)..];
+        if !acc.iter().any(|a: &String| a.to_lowercase() == x.to_lowercase()) {
+            acc.push(x);
+        }
+        acc
+    });
+    let mut med = serde_json::Map::new();
+    if !specs.is_empty() {
+        med.insert("specialties".into(), serde_json::json!(specs));
+    }
+    if let Some(y) = f.exp_years.filter(|y| (0..=70).contains(y)) {
+        med.insert("exp_years".into(), serde_json::json!(y));
+    }
+    for (k, v) in [("category", &f.category), ("profile_url", &f.profile_url), ("schedule", &f.schedule), ("employment", &f.employment)] {
+        if let Some(t) = nonempty(v) {
+            med.insert(k.into(), serde_json::json!(t));
+        }
+    }
+    if let Some(r) = f.reviews.filter(|r| *r >= 0) {
+        med.insert("reviews".into(), serde_json::json!(r));
+    }
+    if ["offered", "agreed"].contains(&f.schedule_status.as_str()) && med.contains_key("schedule") {
+        med.insert("schedule_status".into(), serde_json::json!(f.schedule_status));
+    }
+    // дополнительные телефоны не редактируются в форме — сохраняем прежние
+    sqlx::query("UPDATE candidates SET med = $2 || COALESCE(jsonb_build_object('extra_phones', med->'extra_phones') - CASE WHEN med ? 'extra_phones' THEN '' ELSE 'extra_phones' END, '{}'::jsonb), \
+                 search = (SELECT regexp_replace(search, '\\s*\\|med:.*$', '') FROM candidates WHERE id = $1) || ' |med: ' || lower($3), updated_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(serde_json::Value::Object(med))
+        .bind(specs.join(" "))
+        .execute(&s.db)
+        .await?;
+    funnel::log_activity(&s.db, id, None, user.id, "system", "Обновлён медицинский профиль").await?;
+    Ok(back(&headers, &format!("/candidates/{id}")))
 }

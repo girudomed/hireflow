@@ -4,3 +4,7 @@ target/
 backups/
 node_modules/
 static/tailwind.css
+
+# выгрузки с персональными данными — не коммитить
+ops/import/*.json
+ops/import/load.sql
