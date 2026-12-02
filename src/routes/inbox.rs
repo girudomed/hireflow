@@ -230,6 +230,7 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     };
     let dialogs: Vec<DialogRow> = sqlx::query_as(&format!("SELECT {DIALOG_COLS} FROM rx_dialogs WHERE candidate_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 3")).bind(cid).fetch_all(db).await?;
     let tasks = crate::routes::candidates::load_tasks(db, cid).await?;
+    let timeline = crate::routes::candidates::load_timeline(db, cid).await?;
     let next_iv: Option<(DateTime<Utc>, String)> = sqlx::query_as(
         "SELECT scheduled_at, status FROM interviews WHERE candidate_id = $1 AND status IN ('planned','confirmed','rescheduled') AND scheduled_at >= now() ORDER BY scheduled_at LIMIT 1",
     )
@@ -260,7 +261,7 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     let digits = phone.as_deref().map(digits).unwrap_or_default();
     Ok(Some(context! {
         user => user, cid, name, phone, digits, telegram => telegram.unwrap_or_default().replace('@', ""), email, job_title, city, owner_name,
-        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), unanswered, messages, dialogs, tasks,
+        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), unanswered, messages, dialogs, tasks, timeline,
         next_iv => next_iv.map(|x| context! { at => x.0.to_rfc3339(), status => x.1 }), app => app.map(|a| context! { id => a.0, title => a.1 }), funnel_id, status_id,
         calls_n, talked_n, status_name, statuses, templates, scenarios_active,
     }))

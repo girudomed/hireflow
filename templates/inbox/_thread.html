@@ -100,12 +100,16 @@
     {% endif %}
 
     <section class="card p-4 text-sm">
-      <h2 class="mb-2 text-sm font-semibold">Задачи и сценарий</h2>
-      <div id="tk">{% for tk in t.tasks[:4] %}{% if not tk.done %}<div class="flex items-start gap-1.5 py-1 text-xs {{ 'text-rose-600' if tk.due_at and tk.due_at|overdue else 'text-slate-600' }}">{{ icon("phone" if tk.kind == "call" else ("message-square" if tk.kind == "message" else "clock"), "ic-sm") }}<span>{{ tk.title }}{% if tk.due_at %} · {{ tk.due_at|dt("%d.%m %H:%M") }}{% endif %}</span></div>{% endif %}{% endfor %}</div>
-      <form hx-post="/candidates/{{ t.cid }}/tasks" hx-target="#tk" hx-swap="innerHTML" class="mt-2 flex gap-1.5"><input class="input !py-1 text-xs" name="title" placeholder="Напоминание…" required aria-label="Напоминание"><input class="input !w-auto !py-1 text-xs" type="datetime-local" name="due" aria-label="Срок"><button class="btn btn-sm">+</button></form>
+      <h2 class="mb-1 text-sm font-semibold">Задачи</h2>
+      <div id="tasks-block">{% with c = {"id": t.cid}, tasks = t.tasks %}{% include "candidates/_tasks.html" %}{% endwith %}</div>
       {% if t.scenarios_active %}
-      <form method="post" action="/scenarios/enroll" class="mt-3 flex gap-1.5"><input type="hidden" name="ids" value="{{ t.cid }}"><select class="input !py-1 text-xs" name="scenario_id" aria-label="Сценарий">{% for sc in t.scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">Запустить</button></form>
+      <form method="post" action="/scenarios/enroll" class="mt-3 flex gap-1.5 border-t border-slate-100 pt-3"><input type="hidden" name="ids" value="{{ t.cid }}"><select class="input !py-1 text-xs" name="scenario_id" aria-label="Сценарий">{% for sc in t.scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">Сценарий</button></form>
       {% endif %}
+    </section>
+
+    <section class="card p-4 text-sm">
+      <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">История</h2><a class="text-xs text-brand-600 hover:underline" href="/candidates/{{ t.cid }}?tab=history">вся →</a></div>
+      <div class="max-h-[26rem] overflow-y-auto pr-1">{% with timeline = t.timeline[:40] %}{% include "candidates/_timeline.html" %}{% endwith %}</div>
     </section>
   </aside>
 </div>

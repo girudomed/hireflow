@@ -1002,7 +1002,7 @@ pub async fn toggle_archive(State(s): State<S>, _user: User, Path(id): Path<i64>
 // ───────────────────────── карточка ─────────────────────────
 
 #[derive(Serialize, FromRow)]
-struct ActivityRow {
+pub struct ActivityRow {
     id: i64,
     kind: String,
     body: String,
@@ -1077,7 +1077,7 @@ pub struct FieldDef {
     pub options: Vec<String>,
 }
 
-async fn load_timeline(db: &PgPool, id: i64) -> anyhow::Result<Vec<ActivityRow>> {
+pub async fn load_timeline(db: &PgPool, id: i64) -> anyhow::Result<Vec<ActivityRow>> {
     Ok(sqlx::query_as(
         "SELECT a.id, a.kind, a.body, a.occurred_at, u.name AS user_name FROM activities a \
          LEFT JOIN users u ON u.id = a.user_id WHERE a.candidate_id = $1 ORDER BY a.occurred_at DESC, a.id DESC",
