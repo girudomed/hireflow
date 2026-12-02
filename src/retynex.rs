@@ -117,7 +117,12 @@ pub struct SyncReport {
 /// Один проход синхронизации. `full` — по всей истории (иначе только последние дни).
 pub async fn sync_once(db: &PgPool, key: &str, full: bool) -> Result<SyncReport, String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(40)).build().map_err(|e| e.to_string())?;
-    let rows: Vec<(i64, String)> = sqlx::query_as("SELECT min(id), phone10 FROM candidates WHERE phone10 IS NOT NULL GROUP BY phone10")
+    // основной и дополнительные номера соискателя (med.extra_phones)
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT min(id), p FROM (SELECT id, phone10 AS p FROM candidates WHERE phone10 IS NOT NULL \
+         UNION ALL SELECT c.id, right(regexp_replace(x, '\\D', '', 'g'), 10) FROM candidates c, jsonb_array_elements_text(COALESCE(c.med->'extra_phones', '[]'::jsonb)) x) t \
+         WHERE p IS NOT NULL AND length(p) = 10 GROUP BY p",
+    )
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;

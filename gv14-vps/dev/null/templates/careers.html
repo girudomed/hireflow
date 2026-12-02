@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вакансии</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ asset_v }}">
+</head>
+<body class="min-h-screen bg-page p-4 text-slate-800 antialiased">
+<div class="mx-auto max-w-2xl py-8">
+  <h1 class="text-2xl font-semibold tracking-tight">Открытые вакансии</h1>
+  <p class="mt-1 text-sm text-slate-500">Выберите подходящую и оставьте отклик — мы свяжемся с вами.</p>
+  <div class="mt-6 space-y-3">
+    {% for v in vacancies %}
+    <a href="/apply/{{ v.apply_token }}" class="card block p-5 transition hover:border-brand-500">
+      <div class="flex items-start justify-between gap-3">
+        <div><div class="text-lg font-semibold">{{ v.title }}</div>
+          <div class="mt-0.5 text-sm text-slate-500">{{ v.city or "" }}{% if v.employment %} · {{ v.employment }}{% endif %}</div></div>
+        <div class="num shrink-0 text-right text-sm font-medium">{% if v.salary_from or v.salary_to %}{% if v.salary_from %}от {{ v.salary_from|money }}{% endif %}{% if v.salary_to %} до {{ v.salary_to|money }}{% endif %} ₽{% endif %}</div>
+      </div>
+    </a>
+    {% else %}
+    <div class="card p-10 text-center text-sm text-slate-400">Сейчас открытых вакансий нет</div>
+    {% endfor %}
+  </div>
+</div>
+</body>
+</html>

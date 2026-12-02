@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Автоматизации · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon %}
+<h1 class="text-xl font-semibold tracking-tight">Настройки</h1>
+{% include "_settings_tabs.html" %}
+<div class="mt-4 grid gap-4 lg:grid-cols-3">
+  <section class="card lg:col-span-2">
+    <div class="p-5 pb-3"><h2 class="font-semibold">Автоматизации</h2><p class="text-sm text-slate-500">Рутина, которую система делает сама, когда соискатель переходит в нужный статус.</p></div>
+    <div class="divide-y divide-slate-100 border-t border-slate-100">
+      {% for r in rows %}
+      <div class="flex flex-wrap items-center gap-3 p-4 {{ '' if r.active else 'opacity-50' }}">
+        <div class="min-w-0 flex-1">
+          <div class="font-medium">{{ r.name }}</div>
+          <div class="mt-0.5 text-sm text-slate-500">Когда статус <span class="sbadge c-{{ r.status_color }}">{{ r.status_name }}</span> →
+            {% if r.action == "task" %}создать напоминание «{{ r.title or "Следующий шаг" }}» через {{ r.due_hours }} ч.{% elif r.action == "note" %}записать в историю: «{{ r.title }}»{% else %}назначить ответственным того, кто сменил статус{% endif %}</div>
+        </div>
+        <span class="num text-xs text-slate-400">сработала {{ r.runs }} раз</span>
+        <form method="post" action="/settings/automations/{{ r.id }}/toggle"><button class="btn btn-sm">{{ "Выключить" if r.active else "Включить" }}</button></form>
+        <form method="post" action="/settings/automations/{{ r.id }}/delete" data-confirm="Удалить автоматизацию?"><button class="icon-btn hover:!text-rose-600" aria-label="Удалить">{{ icon("trash-2", "ic-sm") }}</button></form>
+      </div>
+      {% else %}<div class="px-5 py-10 text-center text-sm text-slate-400">Пока нет ни одной. Например: «Проведено собеседование → напоминание принять решение через 24 часа».</div>{% endfor %}
+    </div>
+  </section>
+  <form method="post" action="/settings/automations" class="card h-fit space-y-3 p-5">
+    <h2 class="text-sm font-semibold">Новая автоматизация</h2>
+    <label class="block"><span class="label">Название</span><input class="input" name="name" required placeholder="Решение после собеседования"></label>
+    <label class="block"><span class="label">Когда соискатель попал в статус</span><select class="input" name="status_id" required>{% for st in statuses %}<option value="{{ st.id }}">{{ st.name }}</option>{% endfor %}</select></label>
+    <label class="block"><span class="label">Что сделать</span><select class="input" name="action"><option value="task">Создать напоминание</option><option value="note">Записать в историю</option><option value="assign_me">Назначить ответственным</option></select></label>
+    <label class="block"><span class="label">Текст</span><input class="input" name="title" placeholder="Принять решение по {имя}"><span class="mt-1 block text-xs text-slate-400">Подстановки: {имя}, {статус}</span></label>
+    <label class="block"><span class="label">Срок напоминания, часов</span><input class="input" name="due_hours" value="24" inputmode="numeric"></label>
+    <button class="btn btn-primary">Создать</button>
+  </form>
+</div>
+{% endblock %}

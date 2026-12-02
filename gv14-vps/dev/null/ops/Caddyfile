@@ -1,0 +1,11 @@
+# DOMAIN=hr.example.ru  → автоматический HTTPS (Let's Encrypt), домен должен смотреть на этот сервер
+# DOMAIN не задан       → обычный HTTP на порту 80 (по IP)
+{$DOMAIN::80} {
+	encode zstd gzip
+	request_body {
+		max_size 70MB
+	}
+	reverse_proxy app:8080 {
+		health_uri /healthz
+	}
+}

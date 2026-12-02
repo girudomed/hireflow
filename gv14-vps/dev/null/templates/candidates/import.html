@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Импорт кандидатов · HireFlow{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  <a href="/candidates" class="text-sm text-slate-500 hover:text-slate-800">← Кандидаты</a>
+  <h1 class="mt-1 text-xl font-semibold tracking-tight">Импорт базы (Excel или CSV)</h1>
+  <p class="mt-1 text-sm text-slate-500">Загрузите файл Excel (.xlsx) или CSV — первая строка должна быть заголовками. У CSV кодировка UTF-8 или Windows-1251 и разделитель определяются автоматически. <a class="text-brand-600 underline" href="/static/import-template.csv" download>Скачать шаблон</a>.</p>
+
+  {% if error %}<div class="mt-3 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</div>{% endif %}
+
+  {% if result %}
+  <div class="card mt-4 p-5">
+    <h2 class="text-sm font-semibold">Результат импорта</h2>
+    <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-lg bg-emerald-50 p-3"><dt class="text-xs text-emerald-700">Добавлено</dt><dd class="text-2xl font-semibold text-emerald-700">{{ result.imported }}</dd></div>
+      <div class="rounded-lg bg-amber-50 p-3"><dt class="text-xs text-amber-700">Дубли (пропущены)</dt><dd class="text-2xl font-semibold text-amber-700">{{ result.duplicates }}</dd></div>
+      <div class="rounded-lg bg-slate-100 p-3"><dt class="text-xs text-slate-600">Без имени / битые</dt><dd class="text-2xl font-semibold text-slate-600">{{ result.skipped }}</dd></div>
+      <div class="rounded-lg bg-brand-50 p-3"><dt class="text-xs text-brand-700">В вакансию</dt><dd class="text-2xl font-semibold text-brand-700">{{ result.added_to_vacancy }}</dd></div>
+    </dl>
+    <p class="mt-3 text-xs text-slate-500">Распознано колонок: {{ mapped }} из {{ headers|length }}. Нераспознанные колонки добавлены в поле «О кандидате» в формате «Заголовок: значение».</p>
+    {% if result.duplicate_names %}<p class="mt-2 text-xs text-slate-500">Дубли: {{ result.duplicate_names|join(", ") }}{% if result.duplicates > 20 %} и др.{% endif %}</p>{% endif %}
+    <div class="mt-4"><a href="/candidates?sort=created&dir=desc" class="btn btn-primary">Открыть базу</a></div>
+  </div>
+  {% endif %}
+
+  <form method="post" action="/candidates/import" enctype="multipart/form-data" class="card mt-4 space-y-4 p-5">
+    <label class="block"><span class="label">Файл (.xlsx, .csv)</span>
+      <input class="input" type="file" name="file" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" required></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="block"><span class="label">Источник по умолчанию (если в файле не указан)</span>
+        <input class="input" name="source" placeholder="Например: старая база"></label>
+      <label class="block"><span class="label">Сразу добавить в вакансию</span>
+        <select class="input" name="vacancy_id"><option value="">— не добавлять —</option>
+          {% for v in vacancies %}<option value="{{ v.id }}">{{ v.title }}</option>{% endfor %}</select></label>
+    </div>
+    <button class="btn btn-primary">Импортировать</button>
+  </form>
+
+  <div class="card mt-4 p-5 text-sm text-slate-600">
+    <h2 class="mb-2 text-sm font-semibold text-slate-800">Какие колонки понимаем</h2>
+    <p>Заголовки в первой строке. Подойдут русские и английские названия:</p>
+    <ul class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+      <li><b>ФИО</b> / Имя + Фамилия / name</li>
+      <li><b>Телефон</b> / phone</li>
+      <li><b>Email</b> / Почта</li>
+      <li><b>Telegram</b> / ТГ</li>
+      <li><b>Город</b> / city</li>
+      <li><b>Должность</b> / position</li>
+      <li><b>Компания</b> / company</li>
+      <li><b>Зарплата</b> / salary / Ожидания</li>
+      <li><b>Источник</b> / source</li>
+      <li><b>Ссылка</b> / Резюме / url</li>
+      <li><b>Теги</b> / tags (через запятую)</li>
+      <li><b>Комментарий</b> / notes</li>
+    </ul>
+    <p class="mt-3">Дубли определяются по email и телефону (8 и +7 считаются одним номером).</p>
+  </div>
+</div>
+{% endblock %}

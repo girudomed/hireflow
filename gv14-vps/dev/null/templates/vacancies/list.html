@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Вакансии · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import badge %}
+{% macro th(key, label, sorts, sort, dir) %}<th class="th"><a href="{{ sorts[key] }}" class="inline-flex items-center gap-1 hover:text-slate-900">{{ label }}{% if sort == key %}<span class="text-brand-600">{{ "↑" if dir == "asc" else "↓" }}</span>{% endif %}</a></th>{% endmacro %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Вакансии</h1>
+    <p class="text-sm text-slate-500">Откройте вакансию, чтобы увидеть канбан-воронку подбора</p>
+  </div>
+  <div class="flex gap-2"><a href="/careers" target="_blank" class="btn" title="Публичная страница со всеми вакансиями, у которых включена форма отклика">Страница карьеры</a><a href="/vacancies/new" class="btn btn-primary">+ Вакансия</a></div>
+</div>
+
+<div class="mt-4 flex gap-1 border-b border-slate-200 text-sm">
+  {% for tab in [["", "Все", n_all], ["active", "Активные", n_active], ["paused", "На паузе", n_paused], ["archived", "В архиве", n_archived]] %}
+  <a href="/vacancies?st={{ tab[0] }}" class="border-b-2 px-3 py-2 {{ 'border-brand-600 font-semibold text-slate-900' if st == tab[0] else 'border-transparent text-slate-500 hover:text-slate-800' }}">{{ tab[1] }} <span class="text-xs text-slate-400">{{ tab[2] }}</span></a>
+  {% endfor %}
+</div>
+
+<div class="card mt-3 overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200">
+      <thead><tr>
+        {{ th("title", "Вакансия", sorts, sort, dir) }}
+        {{ th("status", "Статус", sorts, sort, dir) }}
+        {{ th("owner", "Рекрутёр", sorts, sort, dir) }}
+        {{ th("salary", "Зарплата", sorts, sort, dir) }}
+        {{ th("city", "Город", sorts, sort, dir) }}
+        {{ th("created", "Создана", sorts, sort, dir) }}
+        {{ th("total", "Кандидатов", sorts, sort, dir) }}
+        <th class="th">В работе</th>
+        <th class="th">Воронка</th>
+        {{ th("hired", "Принято / план", sorts, sort, dir) }}
+        {{ th("deadline", "Срок найма", sorts, sort, dir) }}
+        {{ th("days", "Дней", sorts, sort, dir) }}
+        <th class="th">Адрес</th>
+      </tr></thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for v in rows %}
+        <tr class="hover:bg-slate-50/80">
+          <td class="td min-w-[260px]"><a href="/vacancies/{{ v.id }}" class="font-medium text-slate-900 hover:text-brand-600">{{ v.title }}</a>{% if v.company %}<div class="text-xs text-slate-500">{{ v.company }}</div>{% endif %}</td>
+          <td class="td">{{ badge(v.status|vac_status_ru, v.status|badge_cls) }}</td>
+          <td class="td whitespace-nowrap">{{ v.owner_name or "—" }}</td>
+          <td class="td whitespace-nowrap">{% if v.salary_from or v.salary_to %}{% if v.salary_from %}от {{ v.salary_from|money }}{% endif %}{% if v.salary_to %} до {{ v.salary_to|money }}{% endif %}&nbsp;₽{% else %}<span class="text-slate-400">договорная</span>{% endif %}</td>
+          <td class="td whitespace-nowrap">{{ v.city or "" }}</td>
+          <td class="td whitespace-nowrap text-slate-500">{{ v.created_at|dt("%d.%m.%Y") }}</td>
+          <td class="td">{{ v.total }}</td>
+          <td class="td">{{ v.in_work }}</td>
+          <td class="td whitespace-nowrap text-xs text-slate-500">{{ v.funnel_name }}</td>
+          <td class="td whitespace-nowrap font-medium {{ 'text-emerald-600' if v.hired >= v.plan_hires else '' }}">{{ v.hired }} / {{ v.plan_hires }}</td>
+          <td class="td whitespace-nowrap text-slate-500">{{ (v.deadline|dd) if v.deadline else "без дедлайна" }}</td>
+          <td class="td text-slate-500">{{ v.days }}</td>
+          <td class="td min-w-[200px] text-xs text-slate-500">{{ v.address or "" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="13" class="px-4 py-14 text-center text-sm text-slate-400">Вакансий нет. <a href="/vacancies/new" class="text-brand-600 hover:underline">Создать первую</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

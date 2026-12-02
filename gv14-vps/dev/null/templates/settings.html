@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Настройки · HireFlow{% endblock %}
+{% block content %}
+<h1 class="text-xl font-semibold tracking-tight">Настройки</h1>
+
+{% include "_settings_tabs.html" %}
+
+{% if msg %}<div class="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ msg }}</div>{% endif %}
+
+{% if tab == "funnels" %}
+<div class="mt-4 grid gap-5 lg:grid-cols-4">
+  <aside class="space-y-3">
+    <div class="card divide-y divide-slate-100">
+      {% for f in funnels %}
+      <a href="/settings?tab=funnels&funnel={{ f.id }}" class="block px-4 py-3 text-sm {{ 'bg-brand-50 font-semibold text-brand-700' if f.id == current else 'hover:bg-slate-50' }}">{{ f.name }}{% if f.is_default %} <span class="text-xs font-normal text-slate-400">· базовая</span>{% endif %}</a>
+      {% endfor %}
+    </div>
+    <form method="post" action="/settings/funnels" class="card space-y-2 p-4">
+      <h3 class="text-sm font-semibold">Создать воронку</h3>
+      <input class="input" name="name" placeholder="Название" required aria-label="Название">
+      <select class="input" name="copy_from" aria-label="Копировать из воронки">
+        {% for f in funnels %}<option value="{{ f.id }}">Скопировать из: {{ f.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary w-full">Создать</button>
+    </form>
+  </aside>
+
+  <div class="space-y-4 lg:col-span-3">
+    {% for f in funnels %}{% if f.id == current %}
+    <div class="card flex flex-wrap items-center gap-2 p-4">
+      <form method="post" action="/settings/funnels/{{ f.id }}/rename" class="flex flex-1 gap-2">
+        <input class="input" name="name" value="{{ f.name }}" aria-label="Название">
+        <button class="btn">Переименовать</button>
+      </form>
+      {% if not f.is_default %}
+      <form method="post" action="/settings/funnels/{{ f.id }}/archive" data-confirm="Удалить воронку?"><button class="btn btn-danger">Удалить воронку</button></form>
+      {% endif %}
+    </div>
+    {% endif %}{% endfor %}
+
+    {% for g in groups %}
+    <section class="card p-4">
+      <h3 class="mb-3 text-sm font-semibold">{{ g.label }}
+        {% if g.key == "reject" %}<span class="ml-1 text-xs font-normal text-slate-400">при переходе в такой статус спрашиваем причину</span>{% endif %}
+        {% if g.key == "final" %}<span class="ml-1 text-xs font-normal text-slate-400">галочка «Принят» засчитывает найм в вакансии</span>{% endif %}
+      </h3>
+      <div class="space-y-2">
+        {% for s in g.statuses %}
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2">
+          <form id="sf-{{ s.id }}" method="post" action="/settings/statuses/{{ s.id }}"></form>
+          <span class="h-3 w-3 shrink-0 rounded-full dot c-{{ s.color }}"></span>
+          <input form="sf-{{ s.id }}" class="input min-w-[12rem] flex-1 !py-1" name="name" value="{{ s.name }}" aria-label="Название">
+          <select form="sf-{{ s.id }}" class="input !w-auto !py-1 text-xs" name="grp" aria-label="Группа статусов">
+            {% for gg in groups %}<option value="{{ gg.key }}" {% if gg.key == s.grp %}selected{% endif %}>{{ gg.label }}</option>{% endfor %}
+          </select>
+          <select form="sf-{{ s.id }}" class="input !w-auto !py-1 text-xs" name="color" aria-label="Цвет">
+            {% for c in colors %}<option value="{{ c }}" {% if c == s.color %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+          <select form="sf-{{ s.id }}" class="input !w-auto !py-1 text-xs" name="interview_state" title="Статус собеседования, который переводит сюда" aria-label="Статус собеседования">
+            <option value="">без привязки</option>
+            {% for st in states %}<option value="{{ st.key }}" {% if st.key == s.interview_state %}selected{% endif %}>собес.: {{ st.label }}</option>{% endfor %}
+          </select>
+          {% if g.key == "final" %}<label class="flex items-center gap-1 text-xs"><input form="sf-{{ s.id }}" type="checkbox" name="is_hired" {% if s.is_hired %}checked{% endif %}> Принят</label>{% endif %}
+          <button form="sf-{{ s.id }}" class="btn btn-sm">Сохранить</button>
+          <span class="text-xs text-slate-400" title="Кандидатов в статусе">{{ s.n }}</span>
+          <form method="post" action="/settings/statuses/{{ s.id }}/move"><button name="dir" value="up" class="btn btn-sm !px-2" title="Выше">↑</button></form>
+          <form method="post" action="/settings/statuses/{{ s.id }}/move"><button name="dir" value="down" class="btn btn-sm !px-2" title="Ниже">↓</button></form>
+          <form method="post" action="/settings/statuses/{{ s.id }}/delete" data-confirm="Удалить статус «{{ s.name }}»?"><button class="btn btn-sm btn-danger !px-2" title="Удалить">×</button></form>
+        </div>
+        {% else %}
+        <p class="text-sm text-slate-400">Статусов нет</p>
+        {% endfor %}
+      </div>
+      <form method="post" action="/settings/statuses" class="mt-3 flex gap-2">
+        <input type="hidden" name="funnel_id" value="{{ current }}"><input type="hidden" name="grp" value="{{ g.key }}">
+        <input class="input !py-1.5" name="name" placeholder="Новый статус в группе «{{ g.label }}»" required aria-label="Название">
+        <button class="btn btn-sm">+ Добавить статус</button>
+      </form>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+
+{% elif tab == "reasons" %}
+<div class="mt-4 max-w-2xl space-y-4">
+  {% set rk = [["reject", "Отказ кандидату"], ["cancel", "Отмена собеседования"], ["no_show", "Не пришёл"], ["reschedule", "Перенос собеседования"]] %}
+  <p class="text-sm text-slate-500">Эти причины предлагаются в окне при смене этапа. Статистика по ним — в аналитике.</p>
+  <form method="post" action="/settings/reasons" class="card flex flex-wrap gap-2 p-4">
+    <select class="input !w-auto" name="kind" aria-label="Тип причины">{% for k in rk %}<option value="{{ k[0] }}">{{ k[1] }}</option>{% endfor %}</select>
+    <input class="input min-w-0 flex-1" name="name" placeholder="Новая причина" required aria-label="Название">
+    <button class="btn btn-primary">Добавить</button>
+  </form>
+  {% for k in rk %}
+  <h3 class="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ k[1] }}</h3>
+  <ul class="card divide-y divide-slate-100">
+    {% for r in reasons if r.kind == k[0] %}
+    <li class="flex items-center gap-3 px-4 py-3 text-sm">
+      <span class="flex-1">{{ r.name }}</span><span class="text-xs text-slate-400">использована: {{ r.n }}</span>
+      <form method="post" action="/settings/reasons/{{ r.id }}/delete" data-confirm="Убрать причину?"><button class="text-slate-300 hover:text-rose-600">×</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="mt-4 max-w-2xl space-y-4">
+  <form method="post" action="/settings/fields" class="card grid gap-2 p-4 sm:grid-cols-[1fr_auto]">
+    <input class="input" name="name" placeholder="Название поля: Медицинская книжка, Желаемая дата выхода…" required aria-label="Название">
+    <select class="input" name="kind" aria-label="Тип">
+      <option value="text">Текст</option><option value="number">Число</option><option value="date">Дата</option><option value="select">Список</option>
+    </select>
+    <input class="input sm:col-span-2" name="options" placeholder="Для списка — варианты через запятую: есть, нет, в оформлении" aria-label="Варианты">
+    <div class="sm:col-span-2"><button class="btn btn-primary">Добавить поле</button></div>
+  </form>
+  <ul class="card divide-y divide-slate-100">
+    {% for f in fields %}
+    <li class="flex items-center gap-3 px-4 py-3 text-sm">
+      <div class="flex-1"><div class="font-medium">{{ f.name }}</div>
+        <div class="text-xs text-slate-500">{{ {"text": "Текст", "number": "Число", "date": "Дата", "select": "Список"}[f.kind] }}{% if f.options %} · {{ f.options|join(", ") }}{% endif %}</div></div>
+      <form method="post" action="/settings/fields/{{ f.id }}/delete" data-confirm="Удалить поле?"><button class="text-slate-300 hover:text-rose-600">×</button></form>
+    </li>
+    {% else %}
+    <li class="px-4 py-8 text-center text-sm text-slate-400">Полей пока нет. Они появятся во вкладке «Доп. поля» карточки соискателя.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

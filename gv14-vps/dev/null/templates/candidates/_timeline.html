@@ -1,0 +1,20 @@
+{% from "_macros.html" import icon %}
+{% if not timeline %}<p class="py-6 text-center text-sm text-slate-400">Пока нет записей</p>{% endif %}
+<ol class="relative space-y-5 border-l border-slate-200 pl-7">
+  {% for a in timeline %}
+  <li class="group relative" id="act-{{ a.id }}">
+    <span class="absolute -left-[2.45rem] grid h-7 w-7 place-items-center rounded-full border border-slate-200 bg-surface text-slate-500">{{ icon(a.kind|kind_icon, "ic-sm") }}</span>
+    <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
+      <span><b class="font-medium text-slate-700">{{ a.kind|kind_ru }}</b>{% if a.user_name %} · {{ a.user_name }}{% endif %}</span>
+      <span class="flex items-center gap-2">
+        {{ a.occurred_at|dt }}
+        {% if a.kind not in ["stage", "system"] %}
+        <button class="text-slate-300 opacity-0 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100" title="Удалить" aria-label="Удалить"
+                hx-post="/activities/{{ a.id }}/delete" hx-target="#act-{{ a.id }}" hx-swap="outerHTML" hx-confirm="Удалить запись?">{{ icon("x", "ic-sm") }}</button>
+        {% endif %}
+      </span>
+    </div>
+    {% if a.body %}<div class="mt-1 whitespace-pre-line text-sm {{ 'text-slate-500' if a.kind in ['stage', 'system'] else 'text-slate-800' }}">{{ a.body }}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ol>

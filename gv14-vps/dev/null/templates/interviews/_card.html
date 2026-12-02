@@ -1,0 +1,59 @@
+{# Карточка собеседования: цвет по статусу, детали, история переносов, кнопки действий с диалогами. Переменные: i, show_cand #}
+{% set tone = {
+  "planned": "border-slate-200 bg-surface",
+  "confirmed": "border-green-300 bg-green-50",
+  "rescheduled": "border-amber-300 bg-amber-50",
+  "done": "border-emerald-300 bg-emerald-50/70",
+  "no_show": "border-orange-300 bg-orange-50",
+  "cancelled": "border-slate-200 bg-slate-50 opacity-75"
+} %}
+{% set ev_ru = {"confirmed": "подтверждено", "rescheduled": "перенос", "cancelled": "отмена", "no_show": "неявка", "done": "проведено"} %}
+{% set ini_ru = {"candidate": "соискатель", "company": "мы"} %}
+{% set out_ru = {"suitable": "Подходит", "maybe": "Сомневаюсь", "unsuitable": "Не подходит"} %}
+{% set via_ru = {"call": "звонок", "messenger": "мессенджер", "sms": "SMS", "email": "почта", "in_person": "лично"} %}
+<div class="rounded-lg border p-3 text-sm {{ tone[i.status] }}" data-iv="{{ i.id }}">
+  <div class="flex items-start justify-between gap-2">
+    <div class="min-w-0">
+      <div class="font-semibold tabular-nums {{ 'line-through text-slate-500' if i.status == 'cancelled' else '' }}">{{ i.scheduled_at|dt }}
+        <span class="text-xs font-normal text-slate-500">· {{ i.duration_min }} мин · {{ i.kind|iv_kind_ru }}</span></div>
+      {% if show_cand %}<a href="/candidates/{{ i.candidate_id }}" class="font-medium hover:text-brand-600">{{ i.full_name }}</a>{% if i.phone %} <span class="text-xs text-slate-500">{{ i.phone }}</span>{% endif %}{% endif %}
+      <div class="text-xs text-slate-600">{{ i.vacancy_title or "Без вакансии" }}{% if i.location %} · {{ i.location }}{% endif %}</div>
+      {% if i.interviewer_name %}<div class="text-xs text-slate-400">Проводит: {{ i.interviewer_name }}</div>{% endif %}
+      {% if i.comment %}<div class="mt-1 text-xs text-slate-600">{{ i.comment }}</div>{% endif %}
+    </div>
+    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ i.status|badge_cls }}">{% if i.status == "done" %}✓ {% elif i.status == "confirmed" %}● {% endif %}{{ i.status|iv_ru }}</span>
+  </div>
+
+  {# детали итога / причины #}
+  {% if i.status == "confirmed" and (i.confirmed_via or i.confirmed_at) %}
+  <div class="mt-1.5 text-xs text-green-800">Подтверждено{% if i.confirmed_via %} · {{ via_ru[i.confirmed_via] or i.confirmed_via }}{% endif %}{% if i.confirmed_at %} · {{ i.confirmed_at|dt("%d.%m %H:%M") }}{% endif %}</div>
+  {% endif %}
+  {% if i.status == "done" and i.outcome %}
+  <div class="mt-1.5 text-xs"><span class="font-semibold {{ {'suitable': 'text-emerald-700', 'maybe': 'text-amber-700', 'unsuitable': 'text-rose-700'}[i.outcome] }}">Итог: {{ out_ru[i.outcome] }}</span>{% if i.result_comment %} <span class="text-slate-600">· {{ i.result_comment }}</span>{% endif %}</div>
+  {% endif %}
+  {% if i.status in ["cancelled", "no_show", "rescheduled"] and i.reason %}
+  <div class="mt-1.5 text-xs {{ 'text-orange-800' if i.status == 'no_show' else ('text-amber-800' if i.status == 'rescheduled' else 'text-slate-600') }}">Причина: {{ i.reason }}{% if i.initiator %} · {{ ini_ru[i.initiator] }}{% endif %}{% if i.reschedule_count %} · переносов: {{ i.reschedule_count }}{% endif %}</div>
+  {% endif %}
+  {% if i.log|length > 1 or (i.log|length == 1 and i.log[0].event == "rescheduled") %}
+  <details class="mt-1.5 text-xs text-slate-500"><summary class="cursor-pointer">История ({{ i.log|length }})</summary>
+    <ul class="mt-1 space-y-0.5">
+      {% for l in i.log %}<li>{{ l.at|dt("%d.%m %H:%M") }} · {{ ev_ru[l.event] or l.event }}{% if l.from_at and l.to_at %}: {{ l.from_at|dt("%d.%m %H:%M") }} → {{ l.to_at|dt("%d.%m %H:%M") }}{% endif %}{% if l.reason %} · {{ l.reason }}{% endif %}{% if l.user %} · {{ l.user }}{% endif %}{% if l.comment %} · «{{ l.comment }}»{% endif %}</li>{% endfor %}
+    </ul></details>
+  {% endif %}
+
+  {# действия #}
+  <div class="mt-2 flex flex-wrap gap-1">
+    {% set acts = {
+      "planned": [["confirmed", "Подтвердил"], ["rescheduled", "Перенос"], ["cancelled", "Отмена"], ["no_show", "Не пришёл"], ["done", "Проведено"]],
+      "rescheduled": [["confirmed", "Подтвердил"], ["rescheduled", "Ещё перенос"], ["cancelled", "Отмена"], ["no_show", "Не пришёл"], ["done", "Проведено"]],
+      "confirmed": [["rescheduled", "Перенос"], ["cancelled", "Отмена"], ["no_show", "Не пришёл"], ["done", "Проведено"]],
+      "no_show": [["rescheduled", "Назначить заново"]],
+      "cancelled": [["rescheduled", "Назначить заново"]],
+      "done": []
+    } %}
+    {% for a in acts[i.status] %}
+    <button type="button" data-tr data-cid="{{ i.candidate_id if i.candidate_id else cid }}" data-state="{{ a[0] }}" data-interview="{{ i.id }}" class="btn btn-sm !px-2 !py-0.5 text-xs {{ 'hover:!border-green-500 hover:!text-green-700' if a[0] in ['confirmed', 'done'] else '' }}">{{ a[1] }}</button>
+    {% endfor %}
+    <form method="post" action="/interviews/{{ i.id }}/delete" class="inline"><button class="btn btn-sm btn-danger !px-2 !py-0.5 text-xs" data-confirm="Удалить собеседование из календаря?" title="Удалить">×</button></form>
+  </div>
+</div>

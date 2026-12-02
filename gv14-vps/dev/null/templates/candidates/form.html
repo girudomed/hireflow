@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import field %}
+<div class="mx-auto max-w-3xl">
+  <a href="{{ '/candidates/' ~ cid if cid else '/candidates' }}" class="text-sm text-slate-500 hover:text-slate-800">← Назад</a>
+  <h1 class="mt-1 text-xl font-semibold tracking-tight">{{ title }}</h1>
+
+  {% if error %}<div class="mt-3 rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}{% if dup %} — <a class="font-medium underline" href="/candidates/{{ dup }}">открыть карточку</a>{% endif %}</div>{% endif %}
+
+  <form method="post" action="{{ action }}" class="mt-4 space-y-5">
+    <section class="card grid gap-4 p-5 sm:grid-cols-2">
+      <div class="sm:col-span-2">{{ field("full_name", "ФИО", c.full_name, required=true, placeholder="Иванов Иван Иванович") }}</div>
+      {{ field("birth_date", "Дата рождения", c.birth_date, "date") }}
+      {{ field("city", "Город", c.city) }}
+      {{ field("phone", "Телефон", c.phone, "tel", "+7 900 000-00-00") }}
+      {{ field("email", "Email", c.email, "email") }}
+      {{ field("telegram", "Telegram", c.telegram, "text", "@username") }}
+      {{ field("source", "Источник", c.source, "text", "hh.ru, Avito, рекомендация…", "sources") }}
+      <datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+    </section>
+
+    <section class="card grid gap-4 p-5 sm:grid-cols-2">
+      {{ field("job_title", "Желаемая должность", c.job_title, placeholder="Медицинская сестра") }}
+      {{ field("company", "Прошлое место работы", c.company) }}
+      <label class="block"><span class="label">Общий стаж</span>
+        <select class="input" name="experience">
+          <option value="">—</option>
+          {% for e in experiences %}<option value="{{ e.key }}" {% if c.experience == e.key %}selected{% endif %}>{{ e.label }}</option>{% endfor %}
+        </select></label>
+      {{ field("salary_expectation", "Ожидания по зарплате, ₽", c.salary_expectation, "text", "оставьте пустым — договорная") }}
+      <div class="sm:col-span-2">{{ field("link", "Ссылка на резюме / профиль", c.link, "url", "https://") }}</div>
+      <label class="block"><span class="label">Оценка</span>
+        <select class="input" name="rating">
+          {% for i in range(6) %}<option value="{{ i }}" {% if (c.rating or 0) == i %}selected{% endif %}>{{ "—" if i == 0 else "★★★★★"[:i] }}</option>{% endfor %}
+        </select></label>
+      <label class="block"><span class="label">Ответственный рекрутёр</span>
+        <select class="input" name="owner_id">
+          <option value="">—</option>
+          {% for u in users %}<option value="{{ u.id }}" {% if c.owner_id == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}
+        </select></label>
+      <div class="sm:col-span-2">{{ field("tags", "Метки через запятую", c.tags, "text", "медсестра, сменный график, казань") }}</div>
+    </section>
+
+    <section class="card p-5">
+      <label class="block"><span class="label">О кандидате: резюме, навыки, комментарии</span>
+        <textarea class="input" name="summary" rows="7" placeholder="Опыт, образование, чем интересен, что важно помнить…">{{ c.summary }}</textarea></label>
+    </section>
+
+    <div class="flex gap-2">
+      <button class="btn btn-primary">Сохранить</button>
+      <a href="{{ '/candidates/' ~ cid if cid else '/candidates' }}" class="btn">Отмена</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

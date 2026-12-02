@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Сообщения · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Сообщения</h1>
+    <p class="text-sm text-slate-500">Переписка с соискателями из ваших мессенджеров (через Retynex). Поиск находит и тех, с кем ещё не было связи, — откройте и напишите.</p>
+  </div>
+  {% include "inbox/_status.html" %}
+</div>
+
+<div class="mt-4 grid gap-4 lg:grid-cols-[22rem_1fr]">
+  <section class="card flex h-[calc(100vh-11rem)] min-h-[28rem] flex-col overflow-hidden">
+    <form class="space-y-2 border-b border-slate-100 p-3" hx-get="/inbox/list" hx-target="#chat-list" hx-trigger="input delay:250ms, change">
+      <input class="input" type="search" name="q" value="{{ q.q }}" placeholder="Найти среди всех соискателей: имя, телефон…" autocomplete="off" aria-label="Поиск">
+      <div class="flex flex-wrap gap-1 text-xs">
+        {% for t in [["", "С чатами", n_all], ["unanswered", "Без ответа", n_unans], ["nochat", "Нет чата", n_nochat], ["mine", "Мои", ""], ["attention", "Важные", ""]] %}
+        <label class="cursor-pointer"><input type="radio" name="f" value="{{ t[0] }}" class="peer sr-only" {% if q.f == t[0] %}checked{% endif %}>
+          <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-100 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:font-medium peer-checked:text-brand-700">{{ t[1] }}{% if t[2] != "" %} <span class="num text-slate-400">{{ t[2] }}</span>{% endif %}</span></label>
+        {% endfor %}
+      </div>
+      <select class="input !py-1 text-sm" name="channel" aria-label="Канал"><option value="">Все каналы</option>{% for c in channels %}<option value="{{ c.key }}" {% if q.channel == c.key %}selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+    </form>
+    <div id="chat-list" class="min-h-0 flex-1 overflow-y-auto">{% include "inbox/_list.html" %}</div>
+  </section>
+
+  <div id="thread" class="min-w-0">
+    {% if thread %}{% with t = thread %}{% include "inbox/_thread.html" %}{% endwith %}
+    {% else %}<div class="card grid h-[calc(100vh-11rem)] min-h-[28rem] place-items-center p-8 text-center text-sm text-slate-400"><div>{{ icon("message-square", "ic-lg") }}<div class="mt-2">{% if status.configured or status.demo %}Чатов по контактам соискателей пока нет.{% else %}Retynex не подключён: задайте RETYNEX_API_KEY на сервере.{% endif %}</div></div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

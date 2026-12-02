@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ v.title }} — отклик на вакансию</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ asset_v }}">
+</head>
+<body class="min-h-screen bg-page p-4 text-slate-800 antialiased">
+<div class="mx-auto max-w-2xl py-6">
+  <div class="card p-6">
+    {% if v.company %}<div class="text-sm text-slate-500">{{ v.company }}</div>{% endif %}
+    <h1 class="text-2xl font-semibold tracking-tight">{{ v.title }}</h1>
+    <div class="mt-1 text-sm text-slate-600">
+      {{ v.city or "" }}{% if v.employment %} · {{ v.employment }}{% endif %}
+      {% if v.salary_from or v.salary_to %} · {% if v.salary_from %}от {{ v.salary_from|money }}{% endif %}{% if v.salary_to %} до {{ v.salary_to|money }}{% endif %} ₽{% endif %}
+    </div>
+    {% if v.address %}<div class="text-sm text-slate-500">{{ v.address }}</div>{% endif %}
+    {% if v.description %}<div class="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-700">{{ v.description }}</div>{% endif %}
+  </div>
+
+  <form method="post" action="/apply/{{ token }}" class="card mt-4 space-y-4 p-6">
+    <h2 class="text-lg font-semibold">Откликнуться</h2>
+    {% if error %}<div class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{{ error }}</div>{% endif %}
+    <label class="block"><span class="label">Фамилия и имя *</span>
+      <input class="input" name="full_name" value="{{ f.full_name|default('') }}" required autocomplete="name"></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="block"><span class="label">Телефон *</span>
+        <input class="input" type="tel" name="phone" value="{{ f.phone|default('') }}" required autocomplete="tel" placeholder="+7 900 000-00-00"></label>
+      <label class="block"><span class="label">Email</span>
+        <input class="input" type="email" name="email" value="{{ f.email|default('') }}" autocomplete="email"></label>
+    </div>
+    <label class="block"><span class="label">Город</span>
+      <input class="input" name="city" value="{{ f.city|default('') }}" autocomplete="address-level2"></label>
+    <label class="block"><span class="label">О себе, опыт, удобное время для звонка</span>
+      <textarea class="input" name="summary" rows="4">{{ f.summary|default('') }}</textarea></label>
+    <div class="hidden" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div>
+    <label class="flex items-start gap-2 text-sm text-slate-600">
+      <input type="checkbox" name="consent" value="1" class="mt-1" required>
+      <span>Даю согласие на обработку моих персональных данных для рассмотрения кандидатуры и связи со мной по вакансии.</span></label>
+    <button class="btn btn-primary w-full !py-2.5">Отправить отклик</button>
+  </form>
+</div>
+</body>
+</html>

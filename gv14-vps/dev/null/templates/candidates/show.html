@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+{% block title %}{{ c.full_name }} · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import avatar, stars, badge, status_select, reject_dialog, icon %}
+<a href="/candidates" class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">{{ icon("chevron-left", "ic-sm") }} Все соискатели</a>
+
+<!-- Шапка -->
+<section class="card mt-3">
+  <div class="flex flex-wrap items-start justify-between gap-4 p-5">
+    <div class="flex min-w-0 items-start gap-4">
+      {{ avatar(c.full_name, "h-14 w-14 text-lg") }}
+      <div class="min-w-0">
+        <h1 class="text-xl font-semibold tracking-tight">{{ c.full_name }}{% if c.birth_date %} <span class="text-base font-normal text-slate-500">· {{ c.birth_date|age }}</span>{% endif %}{% if c.archived %} <span class="ml-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">в архиве</span>{% endif %}</h1>
+        <div class="mt-0.5 text-sm text-slate-600">
+          {{ c.job_title or "Должность не указана" }}{% if c.company %} <span class="text-slate-300">/</span> {{ c.company }}{% endif %}{% if c.city %} <span class="text-slate-300">/</span> {{ c.city }}{% endif %}
+        </div>
+        <div class="mt-1 text-sm font-medium num">{% if c.salary_expectation %}{{ c.salary_expectation|money }}&nbsp;{{ "₽" if c.currency == "RUB" else c.currency }}{% else %}<span class="font-normal text-slate-400">Зарплата договорная</span>{% endif %}</div>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <div class="w-60">{{ status_select(statuses, cand_funnel, c.status_id, c.status_name, c.id, none, groups, true) }}</div>
+          <span class="rate inline-flex items-center" data-cid="{{ c.id }}" data-rating="{{ c.rating }}" role="radiogroup" aria-label="Оценка">
+            {% for n in range(1, 6) %}<button type="button" data-rate="{{ n }}" class="p-0.5 text-lg leading-none {{ 'text-amber-500' if n <= c.rating else 'text-slate-300' }} hover:text-amber-500" aria-label="Оценка {{ n }}">★</button>{% endfor %}
+          </span>
+          {{ badge(c.consent|consent_ru, c.consent|badge_cls) }}
+          {% if c.owner_name %}<span class="text-xs text-slate-500">{{ icon("user", "ic-sm") }} Ведёт: {{ c.owner_name }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-primary" data-open="iv-dlg">{{ icon("calendar-days") }} Собеседование</button>
+      <a href="/inbox?cand={{ c.id }}" class="btn" title="Открыть мессенджер: каналы, переписка, ответ">{{ icon("message-square") }} Написать</a>
+      <a href="/candidates/{{ c.id }}/edit" class="btn">{{ icon("pencil") }}<span class="hidden sm:inline"> Изменить</span></a>
+      <details class="relative">
+        <summary class="btn cursor-pointer list-none" aria-label="Действия">{{ icon("ellipsis") }}</summary>
+        <div class="pop right-0 mt-1 w-72 py-1 text-sm">
+          {% if free %}<button type="button" class="menu-item" data-open="vac-dlg">{{ icon("briefcase-business", "ic-sm") }} Взять на вакансию</button>{% endif %}
+          <form method="post" action="/candidates/{{ c.id }}/consent"><input type="hidden" name="action" value="request"><button class="menu-item">{{ icon("shield-check", "ic-sm") }} Запросить согласие на обработку ПДн</button></form>
+          <form method="post" action="/candidates/{{ c.id }}/consent"><input type="hidden" name="action" value="given"><button class="menu-item">{{ icon("circle-check", "ic-sm") }} Отметить: согласие получено</button></form>
+          {% if c.link %}<a class="menu-item" target="_blank" rel="noopener noreferrer" href="{{ c.link }}">{{ icon("external-link", "ic-sm") }} Открыть оригинал резюме</a>{% endif %}
+          <form method="post" action="/candidates/{{ c.id }}/archive"><button class="menu-item">{{ icon("archive", "ic-sm") }} {{ "Вернуть из архива" if c.archived else "В архив" }}</button></form>
+          {% if user.role == "admin" %}
+          <form method="post" action="/candidates/{{ c.id }}/anonymize" data-confirm="Обезличить соискателя? Контакты, резюме, заметки и файлы будут удалены безвозвратно, останется только статистика."><button class="menu-item">{{ icon("lock", "ic-sm") }} Обезличить (забыть данные)</button></form>
+          <form method="post" action="/candidates/{{ c.id }}/delete" data-confirm="Удалить соискателя навсегда вместе с историей и файлами?"><button class="menu-item !text-rose-600">{{ icon("trash-2", "ic-sm") }} Удалить соискателя</button></form>
+          {% endif %}
+        </div>
+      </details>
+    </div>
+  </div>
+  {% set digits = (c.phone or '')|phone_digits %}
+  <div class="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-2.5 text-sm">
+    {% if c.phone %}<a class="btn btn-sm" href="tel:{{ c.phone }}">{{ icon("phone", "ic-sm") }} <span class="num">{{ c.phone }}</span></a>{% endif %}
+    {% if digits %}<a class="btn btn-sm" target="_blank" rel="noopener" href="https://wa.me/{{ digits }}">WhatsApp</a><a class="btn btn-sm" href="viber://chat?number=%2B{{ digits }}">Viber</a>{% endif %}
+    {% if c.telegram %}<a class="btn btn-sm" target="_blank" rel="noopener" href="https://t.me/{{ c.telegram|replace('@', '') }}">Telegram</a>{% endif %}
+    {% if c.email %}<a class="btn btn-sm" href="mailto:{{ c.email }}">{{ icon("mail", "ic-sm") }} {{ c.email }}</a>{% endif %}
+    {% if not c.phone and not c.email and not c.telegram %}<span class="text-slate-400">Контактов нет — <a class="text-brand-600 hover:underline" href="/candidates/{{ c.id }}/edit">добавить</a></span>{% endif %}
+    <span class="ml-auto text-xs text-slate-400">в базе с {{ c.created_at|dt("%d.%m.%Y") }}</span>
+  </div>
+</section>
+
+{# ── Медицинский профиль: специализации, стаж, график и прочее — сразу под шапкой ── #}
+{% set md = c.med %}
+<section class="card mt-4 p-5" id="med">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="flex items-center gap-2 text-sm font-semibold">{{ icon("id-card", "ic-sm") }} Медицинский профиль</h2>
+    <button type="button" class="btn btn-sm" data-open="med-dlg">{{ icon("pencil", "ic-sm") }} {{ "Изменить" if md else "Заполнить" }}</button>
+  </div>
+  {% if md %}
+  <div class="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="sm:col-span-2">
+      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">Специализации</div>
+      <div class="mt-1 flex flex-wrap gap-1.5">{% for sp in md.specialties %}<span class="rounded-md bg-indigo-50 px-2 py-0.5 text-sm font-medium text-indigo-700">{{ sp }}</span>{% else %}<span class="text-sm text-slate-400">не указаны</span>{% endfor %}</div>
+    </div>
+    <div>
+      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">Стаж</div>
+      <div class="mt-0.5 text-lg font-semibold num">{% if md.exp_years is defined and md.exp_years is not none %}{{ md.exp_years }} {{ "год" if md.exp_years % 10 == 1 and md.exp_years % 100 != 11 else ("года" if md.exp_years % 10 in [2, 3, 4] and md.exp_years % 100 not in [12, 13, 14] else "лет") }}{% else %}<span class="text-sm font-normal text-slate-400">не указан</span>{% endif %}</div>
+    </div>
+    <div>
+      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">Категория / степень</div>
+      <div class="mt-1 text-sm {{ 'font-medium' if md.category else 'text-slate-400' }}">{{ md.category or "не указана" }}</div>
+    </div>
+    <div class="sm:col-span-2">
+      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">График: что предложил(а) или с чем согласен(на)</div>
+      <div class="mt-1 text-sm">
+        {% if md.schedule %}{% if md.schedule_status == "agreed" %}<span class="mr-1.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">согласен(на)</span>{% else %}<span class="mr-1.5 rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">предложил(а)</span>{% endif %}{{ md.schedule }}
+        {% else %}<span class="text-slate-400">не обсуждали</span>{% endif %}
+      </div>
+    </div>
+    <div class="sm:col-span-2">
+      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">Занятость</div>
+      <div class="mt-1 text-sm {{ '' if md.employment else 'text-slate-400' }}">{{ md.employment or "не уточняли" }}</div>
+    </div>
+    {% if md.reviews is defined or md.profile_url %}
+    <div class="sm:col-span-2 text-sm text-slate-600">{% if md.reviews is defined and md.reviews is not none %}Отзывов на ПроДокторов: <b class="num">{{ md.reviews }}</b>{% endif %}{% if md.profile_url %} · <a class="text-brand-600 hover:underline" href="{{ md.profile_url }}" target="_blank" rel="noopener noreferrer">профиль врача {{ icon("external-link", "ic-sm") }}</a>{% endif %}</div>
+    {% endif %}
+    {% if md.extra_phones %}<div class="sm:col-span-2 text-sm text-slate-600">Другие телефоны: {% for ph in md.extra_phones %}<a class="num text-brand-600 hover:underline" href="tel:{{ ph }}">{{ ph }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  </div>
+  {% else %}
+  <p class="mt-2 text-sm text-slate-400">Специальности, стаж, категория, график работы, занятость — всё важное по врачу в одном месте.</p>
+  {% endif %}
+</section>
+
+<dialog id="med-dlg" class="w-full max-w-lg">
+  <form method="post" action="/candidates/{{ c.id }}/med" class="space-y-3 p-5">
+    <div class="flex items-center justify-between"><h3 class="font-semibold">Медицинский профиль</h3><button type="button" data-close class="icon-btn" aria-label="Закрыть">{{ icon("x") }}</button></div>
+    <label class="block"><span class="label">Специализации (через запятую)</span><input class="input" name="specialties" value="{{ md.specialties|join(', ') if md.specialties else '' }}" placeholder="Стоматолог-терапевт, Стоматолог-ортопед" list="spec-list"></label>
+    <datalist id="spec-list">{% for sp in ["Стоматолог", "Стоматолог-терапевт", "Стоматолог-хирург", "Стоматолог-ортопед", "Стоматолог-имплантолог", "Детский стоматолог", "Стоматолог-ортодонт", "Стоматолог-гигиенист", "Пародонтолог", "Гнатолог", "Челюстно-лицевой хирург"] %}<option value="{{ sp }}">{% endfor %}</datalist>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="block"><span class="label">Стаж, лет</span><input class="input" name="exp_years" inputmode="numeric" value="{{ md.exp_years if md.exp_years is defined else '' }}"></label>
+      <label class="block col-span-2"><span class="label">Категория / степень</span><input class="input" name="category" value="{{ md.category or '' }}" placeholder="Высшая категория, к.м.н"></label>
+    </div>
+    <label class="block"><span class="label">График: что предложил(а) / согласен(на)</span><textarea class="input" name="schedule" rows="2" placeholder="4 дня в неделю, вечерние смены, 2 раза в месяц">{{ md.schedule or '' }}</textarea></label>
+    <div class="flex gap-4 text-sm text-slate-600">
+      <label class="flex items-center gap-1.5"><input type="radio" name="schedule_status" value="offered" {% if md.schedule_status != "agreed" %}checked{% endif %}> предложил(а) свой</label>
+      <label class="flex items-center gap-1.5"><input type="radio" name="schedule_status" value="agreed" {% if md.schedule_status == "agreed" %}checked{% endif %}> согласен(на) на наш</label>
+    </div>
+    <label class="block"><span class="label">Занятость</span><input class="input" name="employment" value="{{ md.employment or '' }}" placeholder="Полная занятость, совмещает, своя клиника, в декрете"></label>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="block"><span class="label">Отзывов</span><input class="input" name="reviews" inputmode="numeric" value="{{ md.reviews if md.reviews is defined else '' }}"></label>
+      <label class="block col-span-2"><span class="label">Профиль врача (ссылка)</span><input class="input" name="profile_url" value="{{ md.profile_url or '' }}"></label>
+    </div>
+    <div class="flex justify-end gap-2"><button type="button" data-close class="btn">Отмена</button><button class="btn btn-primary">Сохранить</button></div>
+  </form>
+</dialog>
+
+<div class="mt-5 grid gap-5 lg:grid-cols-3">
+  <!-- Левая колонка: вкладки -->
+  <div class="lg:col-span-2">
+    <div class="no-scrollbar flex gap-1 overflow-x-auto border-b border-slate-200 text-sm" data-tab-default="{{ tab }}" role="tablist">
+      {% for t in [["interviews", "Собеседования", interviews|length], ["comms", "Переписка и звонки", rx_count], ["scores", "Оценки", scorecards|length], ["notes", "Комментарии", notes|length], ["history", "История", 0], ["fields", "Доп. поля", 0], ["files", "Файлы", files|length], ["offers", "Офферы", offers|length]] %}
+      <button type="button" role="tab" data-tab="{{ t[0] }}" class="shrink-0 border-b-2 border-transparent px-3 py-2.5 font-medium text-slate-500 hover:text-slate-800">{{ t[1] }}{% if t[2] %} <span class="num ml-0.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">{{ t[2] }}</span>{% endif %}</button>
+      {% endfor %}
+    </div>
+
+    <!-- Переписка и звонки (Retynex) -->
+    <div data-pane="comms" class="mt-4 hidden space-y-4">
+      {% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "unknown": "Чат"} %}
+      {% set out_ru = {"talked": "разговор", "no_answer": "не взяли", "busy": "занято", "abandoned": "сброшен", "failed": "ошибка", "unknown": "—"} %}
+      {% if rx_dialog %}
+      <section class="card p-4 text-sm">
+        <h2 class="mb-2 flex items-center gap-1.5 text-sm font-semibold">{{ icon("sparkles", "ic-sm") }} Разбор диалога{% if rx_dialog.needs_attention %} <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">требует внимания</span>{% endif %}</h2>
+        <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {% if rx_dialog.intent %}<div><span class="text-xs text-slate-500">Намерение:</span> {{ rx_dialog.intent }}</div>{% endif %}
+          {% if rx_dialog.next_action %}<div><span class="text-xs text-slate-500">Следующий шаг:</span> <b>{{ rx_dialog.next_action }}</b></div>{% endif %}
+          {% if rx_dialog.conclusion %}<div class="sm:col-span-2"><span class="text-xs text-slate-500">Итог:</span> {{ rx_dialog.conclusion }}</div>{% endif %}
+          {% if rx_dialog.deal_probability is not none %}<div><span class="text-xs text-slate-500">Вероятность выхода:</span> <b>{{ rx_dialog.deal_probability }}%</b></div>{% endif %}
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="card p-4">
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Сценарии обработки</h2></div>
+        {% for r in runs %}
+        <div class="flex flex-wrap items-center gap-2 py-1 text-sm"><span class="rounded px-1.5 text-[11px] font-medium {{ {'active': 'bg-indigo-50 text-indigo-700', 'done': 'bg-emerald-50 text-emerald-700', 'stopped': 'bg-slate-100 text-slate-600'}[r.status] }}">{{ {'active': 'идёт', 'done': 'завершён', 'stopped': 'остановлен'}[r.status] }}</span><span class="font-medium">{{ r.name }}</span><span class="text-xs text-slate-500">{{ r.started_at|dt("%d.%m.%Y") }}{% if r.status == "active" %} · шагов осталось: {{ r.open_steps }}{% endif %}{% if r.stop_reason %} · {{ r.stop_reason }}{% endif %}</span>
+          {% if r.status == "active" %}<form method="post" action="/scenario-runs/{{ r.id }}/stop" class="ml-auto" data-confirm="Остановить сценарий? Оставшиеся шаги удалятся."><button class="text-xs text-slate-400 hover:text-rose-600">остановить</button></form>{% endif %}</div>
+        {% else %}<p class="text-sm text-slate-400">Сценарии не запускались.</p>{% endfor %}
+        {% if scenarios_active %}
+        <form method="post" action="/scenarios/enroll" class="mt-3 flex flex-wrap gap-2"><input type="hidden" name="ids" value="{{ c.id }}">
+          <select class="input !w-auto" name="scenario_id" aria-label="Сценарий">{% for sc in scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">{{ icon("workflow", "ic-sm") }} Запустить сценарий</button></form>
+        {% endif %}
+      </section>
+
+      <section class="card p-4">
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Звонки</h2><a class="text-xs text-brand-600 hover:underline" href="/inbox?cand={{ c.id }}">открыть в мессенджере →</a></div>
+        <ul class="divide-y divide-slate-100 text-sm">
+          {% for r in rx_calls %}
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><span class="text-slate-500">{{ "↗" if r.direction == "outbound" else "↙" }}</span><span class="num whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m.%Y %H:%M") }}</span>
+            <span class="rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' if r.outcome == 'talked' else 'bg-slate-100 text-slate-600 ring-slate-500/20' }}">{{ out_ru[r.outcome] or r.outcome }}</span>
+            {% if r.duration_sec %}<span class="num text-xs text-slate-500">{{ r.duration_sec // 60 }}:{{ "%02d"|format(r.duration_sec % 60) }}</span>{% endif %}
+            {% if r.operator %}<span class="text-xs text-slate-500">{{ r.operator }}</span>{% endif %}{% if r.booked %}<span class="chip !bg-emerald-50 !text-emerald-700">записан</span>{% endif %}
+            {% if r.outcome == "talked" %}<button class="ml-auto btn btn-sm" hx-get="/calls/{{ r.id|urlencode }}/transcript" hx-target="next .tr-slot" hx-swap="innerHTML">Расшифровка</button>{% endif %}
+            <div class="tr-slot w-full"></div></li>
+          {% else %}<li class="py-6 text-center text-slate-400">Звонков по этому номеру нет</li>{% endfor %}
+        </ul>
+      </section>
+
+      <section class="card p-4">
+        <h2 class="mb-2 text-sm font-semibold">Переписка</h2>
+        <div class="max-h-[28rem] space-y-1 overflow-y-auto rounded-lg bg-slate-50/70 p-3">
+          {% for m in rx_msgs %}
+          {% set d = m.sent_at|dt("%d.%m.%Y") %}
+          {% if loop.first or d != loop.previtem.sent_at|dt("%d.%m.%Y") %}<div class="py-1.5 text-center text-[11px] font-medium text-slate-400">{{ d }}</div>{% endif %}
+          <div class="flex {{ 'justify-end' if m.direction == 'outbound' else 'justify-start' }}"><div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm {{ 'rounded-br-md bg-brand-600 text-white' if m.direction == 'outbound' else 'rounded-bl-md border border-slate-200 bg-surface' }}">
+            {% if m.is_deleted %}<span class="italic opacity-70">сообщение удалено</span>{% elif m.body %}<div class="whitespace-pre-line break-words">{{ m.body }}</div>{% else %}<span class="italic opacity-70">{{ m.kind or "вложение" }}</span>{% endif %}
+            <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{{ ch_ru[m.channel] or "Чат" }} · {{ m.sent_at|dt("%H:%M") }}</div></div></div>
+          {% else %}<p class="py-6 text-center text-sm text-slate-400">Переписки нет. Она появится, когда сообщения с этим номером попадут в Retynex.</p>{% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <!-- Оценки -->
+    <div data-pane="scores" class="mt-4 hidden space-y-3">
+      <details class="card" {% if not scorecards %}open{% endif %}>
+        <summary class="flex cursor-pointer items-center justify-between px-4 py-3 font-medium">Добавить оценку после общения {{ icon("chevron-down", "ic-sm") }}</summary>
+        <form method="post" action="/candidates/{{ c.id }}/scorecards" class="space-y-4 border-t border-slate-100 p-4">
+          <div>
+            <div class="label">Рекомендация</div>
+            <div class="flex flex-wrap gap-1.5">
+              {% for r in recommendations %}
+              <label class="cursor-pointer"><input type="radio" name="recommendation" value="{{ r.key }}" class="peer sr-only" required {% if r.key == "yes" %}checked{% endif %}>
+                <span class="inline-flex rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 peer-checked:border-brand-600 peer-checked:bg-brand-50 peer-checked:font-medium peer-checked:text-brand-700">{{ r.label }}</span></label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {% for cr in criteria %}
+            <div class="flex items-center justify-between gap-3"><span class="text-sm text-slate-700">{{ cr.label }}</span>
+              <span class="flex gap-1">{% for n in range(1, 6) %}<label class="cursor-pointer"><input type="radio" name="c_{{ cr.key }}" value="{{ n }}" class="peer sr-only"><span class="grid h-7 w-7 place-items-center rounded-md border border-slate-200 text-xs text-slate-500 hover:bg-slate-50 peer-checked:border-brand-600 peer-checked:bg-accent peer-checked:text-white">{{ n }}</span></label>{% endfor %}</span></div>
+            {% endfor %}
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <label class="block sm:col-span-2"><span class="label">Комментарий</span><textarea class="input" name="comment" rows="2" placeholder="Сильные стороны, сомнения, на что обратить внимание"></textarea></label>
+            <label class="block"><span class="label">Вакансия</span><select class="input" name="vacancy_id" aria-label="Вакансия"><option value="">—</option>{% for a in apps %}<option value="{{ a.vacancy_id }}">{{ a.vacancy_title }}</option>{% endfor %}</select></label>
+          </div>
+          <button class="btn btn-primary">Сохранить оценку</button>
+        </form>
+      </details>
+      {% for sc in scorecards %}
+      <div class="card p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <span class="sbadge {{ {'strong_yes': 'c-emerald', 'yes': 'c-lime', 'no': 'c-amber', 'strong_no': 'c-rose'}[sc.recommendation] }}">{% for r in recommendations %}{% if r.key == sc.recommendation %}{{ r.label }}{% endif %}{% endfor %}</span>
+            {% if sc.avg %}<span class="num ml-2 text-sm font-semibold">{{ sc.avg }}<span class="font-normal text-slate-400"> / 5</span></span>{% endif %}
+            <div class="mt-1 text-xs text-slate-500">{{ sc.user_name or "—" }} · {{ sc.created_at|dt }}{% if sc.vacancy_title %} · {{ sc.vacancy_title }}{% endif %}</div>
+          </div>
+          {% if user.role == "admin" or sc.user_id == user.id %}<form method="post" action="/scorecards/{{ sc.id }}/delete" data-confirm="Удалить оценку?"><button class="icon-btn !h-7 !w-7 hover:!text-rose-600" aria-label="Удалить">{{ icon("trash-2", "ic-sm") }}</button></form>{% endif %}
+        </div>
+        {% if sc.criteria %}
+        <div class="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+          {% for cr in criteria %}{% if sc.criteria[cr.key] %}
+          <div class="flex items-center gap-3 text-xs"><span class="w-40 shrink-0 text-slate-500">{{ cr.label }}</span><span class="bar flex-1"><i style="width:{{ (sc.criteria[cr.key]|int) * 20 }}%"></i></span><b class="num w-3">{{ sc.criteria[cr.key] }}</b></div>
+          {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+        {% if sc.comment %}<p class="mt-3 whitespace-pre-line text-sm text-slate-700">{{ sc.comment }}</p>{% endif %}
+      </div>
+      {% else %}
+      <div class="card p-8 text-center text-sm text-slate-400">Оценок пока нет. Структурная оценка помогает сравнивать кандидатов объективно.</div>
+      {% endfor %}
+    </div>
+
+    <!-- Собеседования -->
+    <div data-pane="interviews" class="mt-4 space-y-3">
+      {% for i in interviews %}
+      {% with show_cand = false, cid = c.id %}{% include "interviews/_card.html" %}{% endwith %}
+      {% else %}
+      <div class="card p-8 text-center text-sm text-slate-400">{{ icon("calendar-days", "ic-lg") }}<div class="mt-2">Собеседований пока нет. <button type="button" class="text-brand-600 hover:underline" data-open="iv-dlg">Назначить</button></div></div>
+      {% endfor %}
+    </div>
+
+    <!-- Комментарии -->
+    <div data-pane="notes" class="mt-4 hidden space-y-4">
+      <form class="card p-4" method="post" action="/candidates/{{ c.id }}/activities">
+        <div class="mb-3 flex flex-wrap gap-1.5">
+          {% for k in kinds %}
+          <label class="cursor-pointer">
+            <input type="radio" name="kind" value="{{ k.key }}" class="peer sr-only" {% if k.key == "note" %}checked{% endif %}>
+            <span class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 peer-checked:border-brand-600 peer-checked:bg-accent peer-checked:text-white">{{ icon(k.icon, "ic-sm") }} {{ k.label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <textarea class="input" name="body" rows="3" placeholder="Что обсудили, о чём договорились…"></textarea>
+        <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_1.4fr_1fr_auto] sm:items-end">
+          <label class="block"><span class="label">Когда (по умолчанию — сейчас)</span><input class="input" type="datetime-local" name="occurred_at"></label>
+          <label class="block"><span class="label">Следующий шаг (создаст напоминание)</span><input class="input" name="next_title" placeholder="Перезвонить, отправить адрес…"></label>
+          <label class="block"><span class="label">Срок</span><input class="input" type="datetime-local" name="next_due"></label>
+          <button class="btn btn-primary">Записать</button>
+        </div>
+      </form>
+      <section class="card p-5">
+        {% with timeline = notes %}{% include "candidates/_timeline.html" %}{% endwith %}
+      </section>
+    </div>
+
+    <!-- История -->
+    <div data-pane="history" class="mt-4 hidden">
+      <section class="card p-5">{% include "candidates/_timeline.html" %}</section>
+    </div>
+
+    <!-- Доп. поля -->
+    <div data-pane="fields" class="mt-4 hidden">
+      <form method="post" action="/candidates/{{ c.id }}/custom" class="card grid gap-4 p-5 sm:grid-cols-2">
+        {% for f in fields %}
+        {% set val = c.custom[f.id|string] or "" %}
+        <label class="block"><span class="label">{{ f.name }}</span>
+          {% if f.kind == "select" %}
+          <select class="input" name="cf_{{ f.id }}"><option value="">—</option>{% for o in f.options %}<option value="{{ o }}" {% if val == o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+          {% else %}
+          <input class="input" type="{{ 'number' if f.kind == 'number' else ('date' if f.kind == 'date' else 'text') }}" name="cf_{{ f.id }}" value="{{ val }}">
+          {% endif %}
+        </label>
+        {% else %}
+        <p class="text-sm text-slate-400 sm:col-span-2">Дополнительных полей пока нет.{% if user.role == "admin" %} <a class="text-brand-600 hover:underline" href="/settings?tab=fields">Добавить в настройках</a>.{% endif %}</p>
+        {% endfor %}
+        {% if fields %}<div class="sm:col-span-2"><button class="btn btn-primary">Сохранить</button></div>{% endif %}
+      </form>
+    </div>
+
+    <!-- Файлы -->
+    <div data-pane="files" class="mt-4 hidden space-y-3">
+      <form method="post" action="/candidates/{{ c.id }}/files" enctype="multipart/form-data" class="card flex flex-wrap items-center gap-3 p-4">
+        <input class="input min-w-0 flex-1" type="file" name="file" required aria-label="Файл">
+        <button class="btn btn-primary">Загрузить</button>
+        <span class="w-full text-xs text-slate-400">Резюме, сканы документов, справки. До 30 МБ.</span>
+      </form>
+      <ul class="card divide-y divide-slate-100">
+        {% for f in files %}
+        <li class="flex items-center gap-3 px-4 py-3 text-sm">
+          <span class="text-slate-400">{{ icon("paperclip") }}</span>
+          <div class="min-w-0 flex-1"><a class="font-medium text-brand-600 hover:underline" href="/files/{{ f.id }}">{{ f.name }}</a>
+            <div class="text-xs text-slate-500">{{ f.size|size }} · {{ f.created_at|dt }}{% if f.uploader %} · {{ f.uploader }}{% endif %}</div></div>
+          <form method="post" action="/files/{{ f.id }}/delete" data-confirm="Удалить файл?"><button class="icon-btn !h-7 !w-7 hover:!text-rose-600" title="Удалить" aria-label="Удалить">{{ icon("x", "ic-sm") }}</button></form>
+        </li>
+        {% else %}
+        <li class="px-4 py-8 text-center text-sm text-slate-400">Файлов нет</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <!-- Офферы -->
+    <div data-pane="offers" class="mt-4 hidden space-y-3">
+      <form method="post" action="/candidates/{{ c.id }}/offers" class="card grid gap-3 p-4 sm:grid-cols-4">
+        <label class="block sm:col-span-2"><span class="label">Должность</span><input class="input" name="position" required value="{{ c.job_title or '' }}"></label>
+        <label class="block"><span class="label">Зарплата, ₽</span><input class="input" name="salary" placeholder="60000"></label>
+        <label class="block"><span class="label">Дата выхода</span><input class="input" type="date" name="start_date"></label>
+        <label class="block sm:col-span-2"><span class="label">Вакансия</span>
+          <select class="input" name="vacancy_id" aria-label="Вакансия"><option value="">—</option>{% for a in apps %}<option value="{{ a.vacancy_id }}">{{ a.vacancy_title }}</option>{% endfor %}</select></label>
+        <label class="block"><span class="label">Статус</span>
+          <select class="input" name="status">{% for o in offer_statuses %}<option value="{{ o.key }}">{{ o.label }}</option>{% endfor %}</select></label>
+        <div class="flex items-end"><button class="btn btn-primary w-full">Создать оффер</button></div>
+        <label class="block sm:col-span-4"><span class="label">Комментарий</span><input class="input" name="comment" placeholder="Условия, испытательный срок…"></label>
+      </form>
+      {% for o in offers %}
+      <div class="card p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="font-semibold">{{ o.position }}{% if o.salary %} · {{ o.salary|money }}&nbsp;₽{% endif %}</div>
+            <div class="text-sm text-slate-600">{{ o.vacancy_title or "" }}{% if o.start_date %} · выход {{ o.start_date|dd }}{% endif %}</div>
+            {% if o.comment %}<div class="mt-1 text-sm text-slate-700">{{ o.comment }}</div>{% endif %}
+          </div>
+          {{ badge(o.status|offer_ru, o.status|badge_cls) }}
+        </div>
+        <form method="post" action="/offers/{{ o.id }}/status" class="mt-3 flex flex-wrap gap-1.5">
+          {% for st in offer_statuses %}{% if st.key != o.status %}<button name="status" value="{{ st.key }}" class="btn btn-sm">{{ st.label }}</button>{% endif %}{% endfor %}
+          <button formaction="/offers/{{ o.id }}/delete" class="btn btn-sm btn-danger" data-confirm="Удалить оффер?">Удалить</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Правая колонка -->
+  <div class="space-y-5">
+    <section class="card p-5 text-sm">
+      <h2 class="mb-3 text-sm font-semibold">Контакты</h2>
+      <dl class="space-y-2">
+        {% if c.phone %}
+        <div class="flex items-center justify-between gap-3"><dt class="text-slate-500">Телефон</dt>
+          <dd class="flex items-center gap-2">
+            <a class="text-brand-600 hover:underline" href="tel:{{ c.phone }}">{{ c.phone }}</a>
+            {% set digits = c.phone|phone_digits %}
+            {% if digits %}
+            <a title="WhatsApp" target="_blank" rel="noopener" href="https://wa.me/{{ digits }}" class="rounded bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-700">WA</a>
+            <a title="Viber" href="viber://chat?number=%2B{{ digits }}" class="rounded bg-violet-100 px-1.5 text-xs font-semibold text-violet-700">Vb</a>
+            {% endif %}
+          </dd></div>
+        {% endif %}
+        {% if c.telegram %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Telegram</dt><dd><a class="text-brand-600 hover:underline" target="_blank" rel="noopener" href="https://t.me/{{ c.telegram|replace('@', '') }}">{{ c.telegram }}</a></dd></div>{% endif %}
+        {% if c.email %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Email</dt><dd class="truncate"><a class="text-brand-600 hover:underline" href="mailto:{{ c.email }}">{{ c.email }}</a></dd></div>{% endif %}
+        {% if c.city %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Город</dt><dd>{{ c.city }}</dd></div>{% endif %}
+        {% if c.birth_date %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Дата рождения</dt><dd>{{ c.birth_date|dd }}</dd></div>{% endif %}
+        {% if c.experience %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Общий стаж</dt><dd>{{ c.experience|exp_ru }}</dd></div>{% endif %}
+        {% if c.source %}<div class="flex justify-between gap-3"><dt class="text-slate-500">Источник</dt><dd>{{ c.source }}</dd></div>{% endif %}
+        <div class="flex justify-between gap-3"><dt class="text-slate-500">В базе с</dt><dd>{{ c.created_at|dt("%d.%m.%Y") }}</dd></div>
+      </dl>
+      {% if c.tags %}<div class="mt-4 flex flex-wrap gap-1.5">{% for t in c.tags %}<a class="chip" href="/candidates?tag={{ t|urlencode }}">#{{ t }}</a>{% endfor %}</div>{% endif %}
+    </section>
+
+    <section class="card p-5">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="text-sm font-semibold">Вакансии и статусы</h2>
+        {% if free %}<button type="button" class="text-xs text-brand-600 hover:underline" data-open="vac-dlg">+ на вакансию</button>{% endif %}
+      </div>
+      {% for a in apps %}
+      <div class="mb-3 rounded-lg border border-slate-200 p-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <a href="/vacancies/{{ a.vacancy_id }}" class="text-sm font-medium hover:text-brand-600">{{ a.vacancy_title }}</a>
+            {% if a.vacancy_city %}<div class="text-xs text-slate-500">{{ a.vacancy_city }}</div>{% endif %}
+          </div>
+          <form method="post" action="/applications/{{ a.id }}/delete" data-confirm="Убрать соискателя из вакансии?"><button class="icon-btn !h-7 !w-7 hover:!text-rose-600" title="Убрать из вакансии" aria-label="Убрать из вакансии">{{ icon("x", "ic-sm") }}</button></form>
+        </div>
+        <div class="mt-2">{{ status_select(statuses, a.funnel_id, a.status_id, a.status_name, c.id, a.id, groups, true) }}</div>
+        {% if a.reason or a.reject_comment %}<div class="mt-1.5 text-xs text-rose-600">{% if a.reason %}Причина: {{ a.reason }}{% endif %}{% if a.reject_comment %} · {{ a.reject_comment }}{% endif %}</div>{% endif %}
+      </div>
+      {% else %}
+      <p class="text-sm text-slate-400">Не привязан ни к одной вакансии</p>
+      {% endfor %}
+    </section>
+
+    <section class="card p-5">
+      <h2 class="mb-2 text-sm font-semibold">Напоминания</h2>
+      <div id="tasks-block">{% include "candidates/_tasks.html" %}</div>
+    </section>
+
+    {% if c.summary %}
+    <section class="card p-5">
+      <h2 class="mb-2 text-sm font-semibold">О кандидате</h2>
+      <div class="whitespace-pre-line text-sm text-slate-700">{{ c.summary }}</div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+{% with cand = c %}{% include "interviews/_form.html" %}{% endwith %}
+
+<dialog id="vac-dlg" class="w-full max-w-md">
+  <form method="post" action="/candidates/{{ c.id }}/applications" class="space-y-3 p-5">
+    <div class="flex items-center justify-between"><h3 class="font-semibold">Взять на вакансию</h3><button type="button" data-close class="icon-btn" aria-label="Закрыть">{{ icon("x") }}</button></div>
+    <select class="input" name="vacancy_id" aria-label="Вакансия">
+      {% for v in free %}<option value="{{ v.id }}">{{ v.title }}{% if v.city %} — {{ v.city }}{% endif %}</option>{% endfor %}
+    </select>
+    <p class="text-xs text-slate-500">Соискатель попадёт в первый статус группы «В работе» воронки этой вакансии.</p>
+    <button class="btn btn-primary">Взять на вакансию</button>
+  </form>
+</dialog>
+
+{{ reject_dialog(reasons) }}
+{% endblock %}

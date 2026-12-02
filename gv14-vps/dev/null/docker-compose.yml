@@ -1,0 +1,83 @@
+# HireFlow: app + postgres + бэкапы. HTTPS-прокси Caddy включается профилем `proxy`
+# (в .env: COMPOSE_PROFILES=proxy). БД наружу не публикуется.
+services:
+  db:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hireflow
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?задайте DB_PASSWORD в .env (ops/init-env.sh)}
+      POSTGRES_DB: hireflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hireflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hireflow:${DB_PASSWORD}@db:5432/hireflow
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@hireflow.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TZ_OFFSET_HOURS: ${TZ_OFFSET_HOURS:-3}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      RUST_LOG: ${RUST_LOG:-hireflow=info,tower_http=warn}
+      STALE_DAYS: ${STALE_DAYS:-5}
+      RETENTION_MONTHS: ${RETENTION_MONTHS:-}
+      API_RATE_PER_MIN: ${API_RATE_PER_MIN:-600}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8090}:8080"   # только localhost; наружу — через Caddy
+    volumes:
+      - uploads:/data/uploads
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # Бэкап БД и файлов каждые BACKUP_EVERY_HOURS часов в ./backups, хранение BACKUP_KEEP_DAYS дней
+  backup:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: hireflow
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: hireflow
+      BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-6}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./ops/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - uploads:/uploads:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+
+  caddy:
+    image: caddy:2.8-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

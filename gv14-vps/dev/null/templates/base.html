@@ -1,0 +1,158 @@
+{% import "_macros.html" as m %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>{% block title %}HireFlow{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="preload" href="/static/fonts/inter-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <script src="/static/vendor/htmx.min.js?v={{ asset_v }}"></script>
+  <script src="/static/vendor/Sortable.min.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ asset_v }}">
+  <script src="/static/app.js?v={{ asset_v }}" defer></script>
+</head>
+<body class="bg-page text-slate-800 antialiased">
+{% set nav_main = [
+  ["dashboard", "/", "Картина дня", "layout-dashboard"],
+  ["candidates", "/candidates", "Соискатели", "users"],
+  ["vacancies", "/vacancies", "Вакансии", "briefcase-business"],
+  ["interviews", "/interviews", "Календарь", "calendar-days"],
+  ["tasks", "/tasks", "Напоминания", "clock"],
+  ["analytics", "/analytics", "Аналитика", "chart-column"]
+] %}
+{% set nav_comm = [
+  ["inbox", "/inbox", "Сообщения", "message-square"],
+  ["queue", "/calls/queue", "Очередь звонков", "phone"],
+  ["calls", "/calls", "Звонки", "smartphone"],
+  ["outreach", "/outreach", "Обзвон и связь", "trending-up"]
+] %}
+{% set nav_admin = [
+  ["team", "/team", "Команда", "user-cog"],
+  ["audit", "/audit", "Журнал действий", "scroll-text"],
+  ["settings", "/settings", "Настройки", "settings"]
+] %}
+<a href="#main" class="sr-only-focus btn btn-primary z-50">К содержимому</a>
+<div class="md:flex min-h-screen">
+  <aside class="side hidden md:flex md:w-60 shrink-0 flex-col md:sticky md:top-0 md:h-screen">
+    <a href="/" class="flex items-center gap-2.5 px-5 py-5 text-[1.05rem] font-semibold tracking-tight text-white">
+      <span class="grid h-8 w-8 place-items-center rounded-lg bg-accent text-sm font-bold shadow-lg shadow-indigo-900/40">H</span> HireFlow
+    </a>
+    <div class="px-3 pb-2">
+      <div class="relative">
+        <button type="button" data-pop="new-pop" class="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white hover:brightness-110">{{ m.icon("plus") }} Создать</button>
+        <div id="new-pop" class="pop left-0 right-0 top-full mt-1 hidden py-1 text-slate-700">
+          <a class="menu-item" href="/candidates/new">{{ m.icon("user-plus", "ic-sm") }} Соискатель</a>
+          <a class="menu-item" href="/vacancies/new">{{ m.icon("briefcase-business", "ic-sm") }} Вакансия</a>
+          <a class="menu-item" href="/candidates/import">{{ m.icon("upload", "ic-sm") }} Импорт из Excel</a>
+          <a class="menu-item" href="/tasks#new">{{ m.icon("clock", "ic-sm") }} Напоминание</a>
+        </div>
+      </div>
+    </div>
+    <nav class="flex-1 space-y-0.5 overflow-y-auto px-3" aria-label="Разделы">
+      {% for item in nav_main %}
+      <a href="{{ item[1] }}" class="navlink {{ 'on' if nav == item[0] else '' }}" {% if nav == item[0] %}aria-current="page"{% endif %}>{{ m.icon(item[3]) }}<span>{{ item[2] }}</span>
+        {% if item[0] == "candidates" %}<span class="cnt" data-cnt="new" hidden></span>{% elif item[0] == "tasks" %}<span class="cnt" style="background:#e11d48" data-cnt="tasks" hidden></span>{% endif %}
+      </a>
+      {% endfor %}
+      <div class="navsec">Связь с кандидатами</div>
+      {% for item in nav_comm %}
+      <a href="{{ item[1] }}" class="navlink {{ 'on' if nav == item[0] else '' }}" {% if nav == item[0] %}aria-current="page"{% endif %}>{{ m.icon(item[3]) }}<span>{{ item[2] }}</span>
+        {% if item[0] == "inbox" %}<span class="cnt" style="background:#e11d48" data-cnt="unanswered" hidden></span>{% elif item[0] == "queue" %}<span class="cnt" data-cnt="queue" hidden></span>{% endif %}
+      </a>
+      {% endfor %}
+      {% if user.role == "admin" %}
+      <div class="navsec">Администрирование</div>
+      {% for item in nav_admin %}
+      <a href="{{ item[1] }}" class="navlink {{ 'on' if nav == item[0] else '' }}">{{ m.icon(item[3]) }}<span>{{ item[2] }}</span></a>
+      {% endfor %}
+      {% endif %}
+    </nav>
+    <div class="border-t p-3" style="border-color:var(--side-line)">
+      <div class="relative">
+        <button type="button" data-pop="user-pop" class="flex w-full items-center gap-2.5 rounded-lg p-2 text-left hover:bg-[var(--side-hover)]">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-500/20 text-xs font-semibold text-indigo-300">{{ user.name|initials }}</span>
+          <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium text-white">{{ user.name }}</span><span class="block truncate text-xs text-slate-500">{{ "Администратор" if user.role == "admin" else "Рекрутёр" }}</span></span>
+          {{ m.icon("chevron-down", "ic-sm") }}
+        </button>
+        <div id="user-pop" class="pop bottom-full left-0 right-0 mb-1 hidden py-1 text-slate-700">
+          <a class="menu-item" href="/profile">{{ m.icon("user", "ic-sm") }} Профиль и безопасность</a>
+          <button type="button" class="menu-item" data-theme-toggle>{{ m.icon("moon", "ic-sm") }} Сменить тему</button>
+          <button type="button" class="menu-item" data-density-toggle>{{ m.icon("layers", "ic-sm") }} Плотность таблиц</button>
+          <button type="button" class="menu-item" data-open-help>{{ m.icon("command", "ic-sm") }} Горячие клавиши</button>
+          <form method="post" action="/logout"><button class="menu-item text-rose-600">{{ m.icon("log-out", "ic-sm") }} Выйти</button></form>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="min-w-0 flex-1">
+    <header class="topbar sticky top-0 z-30 flex items-center gap-2 px-3 py-2 md:px-6">
+      <a href="/" class="mr-1 grid h-8 w-8 place-items-center rounded-lg bg-accent text-sm font-bold text-white md:hidden" aria-label="HireFlow">H</a>
+      <button type="button" class="searchbtn" data-open-cmdk aria-label="Поиск">{{ m.icon("search", "ic-sm") }}<span class="flex-1 truncate">Поиск соискателей, вакансий, действий…</span><span class="kbd hidden md:inline" data-kbd>Ctrl K</span></button>
+      <div class="ml-auto flex items-center gap-0.5">
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Сменить тему" title="Тема">{{ m.icon("sun", "ic theme-sun") }}</button>
+        <div class="relative">
+          <button type="button" class="icon-btn" id="bell" data-pop="bell-pop" aria-label="Уведомления">{{ m.icon("bell") }}<span class="dotbadge" data-cnt="bell" hidden></span></button>
+          <div id="bell-pop" class="pop right-0 top-full mt-1 hidden w-[22rem] max-w-[calc(100vw-1.5rem)]" hx-get="/ui/bell" hx-trigger="pop-open" hx-swap="innerHTML"><div class="p-4 text-sm text-slate-400">Загрузка…</div></div>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="mx-auto max-w-[1500px] p-4 pb-24 md:p-6 md:pb-10">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<nav class="bnav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 md:hidden" aria-label="Быстрая навигация">
+  <a href="/" class="{{ 'on' if nav == 'dashboard' else '' }}">{{ m.icon("layout-dashboard", "ic-lg") }}Сегодня</a>
+  <a href="/candidates" class="{{ 'on' if nav == 'candidates' else '' }}">{{ m.icon("users", "ic-lg") }}Люди<span class="badge" data-cnt="new" hidden></span></a>
+  <a href="/candidates/new" class="!text-white" aria-label="Новый соискатель"><span class="-mt-5 grid h-12 w-12 place-items-center rounded-2xl bg-accent shadow-lg shadow-indigo-500/30">{{ m.icon("plus", "ic-lg") }}</span></a>
+  <a href="/vacancies" class="{{ 'on' if nav == 'vacancies' else '' }}">{{ m.icon("briefcase-business", "ic-lg") }}Вакансии</a>
+  <button type="button" data-open-more>{{ m.icon("menu", "ic-lg") }}Ещё</button>
+</nav>
+
+<dialog id="more-dlg" class="w-full max-w-md self-end sm:self-center">
+  <div class="p-2">
+    <div class="flex items-center justify-between px-3 py-2"><span class="font-semibold">{{ user.name }}</span><button class="icon-btn" data-close aria-label="Закрыть">{{ m.icon("x") }}</button></div>
+    {% for item in nav_main %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}
+    {% for item in nav_comm %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}
+    {% if user.role == "admin" %}{% for item in nav_admin %}<a class="menu-item !py-3 !text-base" href="{{ item[1] }}">{{ m.icon(item[3]) }}{{ item[2] }}</a>{% endfor %}{% endif %}
+    <hr class="my-1 border-slate-200">
+    <a class="menu-item !py-3 !text-base" href="/profile">{{ m.icon("user") }}Профиль и безопасность</a>
+    <button type="button" class="menu-item !py-3 !text-base" data-theme-toggle>{{ m.icon("moon") }}Сменить тему</button>
+    <form method="post" action="/logout"><button class="menu-item !py-3 !text-base text-rose-600">{{ m.icon("log-out") }}Выйти</button></form>
+  </div>
+</dialog>
+
+<dialog id="cmdk" aria-label="Поиск и команды">
+  <input id="cmd-in" class="cmd-in" type="text" placeholder="Найти соискателя, вакансию или действие…" autocomplete="off" spellcheck="false">
+  <div id="cmd-list" class="cmd-list" role="listbox"></div>
+  <div class="flex items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-400"><span><span class="kbd">↑↓</span> выбор</span><span><span class="kbd">Enter</span> открыть</span><span><span class="kbd">Esc</span> закрыть</span></div>
+</dialog>
+
+<dialog id="help-dlg" class="w-full max-w-md">
+  <div class="p-5">
+    <div class="mb-3 flex items-center justify-between"><h3 class="font-semibold">Горячие клавиши</h3><button class="icon-btn" data-close aria-label="Закрыть">{{ m.icon("x") }}</button></div>
+    <dl class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+      <dt><span class="kbd">Ctrl</span> <span class="kbd">K</span> или <span class="kbd">/</span></dt><dd>Поиск и команды</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">c</span></dt><dd>Соискатели</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">v</span></dt><dd>Вакансии</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">i</span></dt><dd>Календарь</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">m</span></dt><dd>Сообщения</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">q</span></dt><dd>Очередь звонков</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">t</span></dt><dd>Напоминания</dd>
+      <dt><span class="kbd">g</span> затем <span class="kbd">d</span></dt><dd>Картина дня</dd>
+      <dt><span class="kbd">n</span></dt><dd>Новый соискатель</dd>
+      <dt><span class="kbd">?</span></dt><dd>Эта подсказка</dd>
+    </dl>
+  </div>
+</dialog>
+
+<div id="toasts" role="status" aria-live="polite"></div>
+<dialog id="tr-dlg" class="w-full max-w-lg" aria-label="Смена этапа"><div id="tr-body"></div></dialog>
+</body>
+</html>

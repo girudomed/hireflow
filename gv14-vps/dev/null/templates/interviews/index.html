@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Собеседования · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import badge %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-semibold tracking-tight">Календарь собеседований</h1>
+    <p class="text-sm text-slate-500">Каждое действие (подтверждение, перенос, отмена, неявка, итог) задаёт нужные вопросы и меняет этап соискателя в воронке</p>
+  </div>
+  <button type="button" class="btn btn-primary" data-open="iv-dlg">+ Собеседование</button>
+</div>
+
+<div class="card mt-4 flex flex-wrap items-center gap-3 p-3">
+  <div class="flex items-center gap-1">
+    <a href="{{ prev }}" class="btn btn-sm">‹</a>
+    <div class="min-w-[9rem] text-center text-sm font-semibold capitalize">{{ title }}</div>
+    <a href="{{ next }}" class="btn btn-sm">›</a>
+    <a href="{{ now }}" class="btn btn-sm ml-1">Сегодня</a>
+  </div>
+  <div class="flex flex-wrap gap-1.5 text-xs">
+    <a href="/interviews?month={{ month_key }}&tk={{ tk }}" class="rounded-full px-2.5 py-1 {{ 'bg-ink text-surface' if not st else 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">Все{% if total_month %} · {{ total_month }}{% endif %}</a>
+    {% for s in interview_statuses %}
+    <a href="/interviews?month={{ month_key }}&st={{ s.key }}&tk={{ tk }}" class="rounded-full px-2.5 py-1 {{ 'bg-ink text-surface' if st == s.key else 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">{{ s.label }}{% if month_stats[s.key] %} · {{ month_stats[s.key] }}{% endif %}</a>
+    {% endfor %}
+  </div>
+  <div class="ml-auto flex items-center gap-1.5 text-xs">
+    <span class="text-slate-400">Напоминания:</span>
+    {% for o in [["mine", "мои"], ["all", "все"], ["off", "скрыть"]] %}<a href="/interviews?month={{ month_key }}&st={{ st }}&tk={{ o[0] }}" class="rounded-full px-2.5 py-1 {{ 'bg-ink text-surface' if tk == o[0] else 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">{{ o[1] }}</a>{% endfor %}
+  </div>
+</div>
+
+<div class="mt-4 grid gap-5 lg:grid-cols-3">
+  <section class="card overflow-hidden lg:col-span-2">
+    <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">
+      {% for d in ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] %}<div class="py-2">{{ d }}</div>{% endfor %}
+    </div>
+    {% for week in weeks %}
+    <div class="grid grid-cols-7 divide-x divide-slate-100 border-b border-slate-100 last:border-b-0">
+      {% for d in week %}
+      <a href="{{ day_links[d.date] }}" class="min-h-[5.5rem] p-1.5 text-xs transition hover:bg-slate-50 {{ 'bg-brand-50/70' if d.selected else '' }} {{ '' if d.in_month else 'bg-slate-50/60 text-slate-400' }}">
+        <div class="mb-1 flex justify-end"><span class="grid h-6 w-6 place-items-center rounded-full text-[11px] font-medium {{ 'bg-accent text-white' if d.today else '' }}">{{ d.day }}</span></div>
+        <div class="space-y-0.5">
+          {% for c in d.chips %}
+          <div class="truncate rounded px-1 py-0.5 text-[10px] leading-tight ring-1 ring-inset {{ c.status|badge_cls }}" title="{{ c.status|iv_ru }}">{% if c.status == "done" %}✓ {% elif c.status == "no_show" %}✕ {% elif c.status == "confirmed" %}● {% endif %}{{ c.time }} {{ c.name }}</div>
+          {% endfor %}
+          {% if d.extra %}<div class="px-1 text-[10px] text-slate-500">ещё {{ d.extra }}</div>{% endif %}
+          {% for c in d.tchips %}<div class="truncate rounded border border-dashed px-1 py-0.5 text-[10px] leading-tight {{ 'border-slate-200 text-slate-400 line-through' if c.done else ('border-indigo-300 text-indigo-700' if c.kind == 'call' else ('border-sky-300 text-sky-700' if c.kind == 'message' else 'border-slate-300 text-slate-600')) }}" title="{{ c.title }}">{{ "☎" if c.kind == "call" else ("✉" if c.kind == "message" else "•") }} {{ c.time }} {{ c.title }}</div>{% endfor %}
+          {% if d.textra %}<div class="px-1 text-[10px] text-slate-400">+{{ d.textra }} напомин.</div>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="card p-5">
+    <h2 class="text-sm font-semibold">{{ selected_title }}</h2>
+    <div class="mt-3 space-y-3">
+      {% for i in day_items %}
+      {% with show_cand = true %}{% include "interviews/_card.html" %}{% endwith %}
+      {% else %}
+      <p class="py-6 text-center text-sm text-slate-400">На этот день собеседований нет</p>
+      {% endfor %}
+    </div>
+    {% if day_tasks %}
+    <h3 class="mt-5 text-xs font-semibold uppercase tracking-wide text-slate-500">Напоминания и шаги сценариев</h3>
+    <ul class="mt-1 divide-y divide-slate-100">{% for t in day_tasks %}{% include "_task_row.html" %}{% endfor %}</ul>
+    {% endif %}
+  </section>
+</div>
+
+{% include "interviews/_form.html" %}
+{% endblock %}

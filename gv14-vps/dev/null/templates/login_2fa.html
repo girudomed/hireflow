@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Код подтверждения · HireFlow</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/tailwind.css?v={{ asset_v }}">
+</head>
+<body class="grid min-h-screen place-items-center bg-page p-4 text-slate-800 antialiased">
+  <div class="w-full max-w-sm">
+    <div class="mb-6 flex items-center justify-center gap-2.5 text-xl font-semibold"><span class="grid h-9 w-9 place-items-center rounded-xl bg-accent font-bold text-white">H</span> HireFlow</div>
+    <form method="post" action="/login/2fa" class="card space-y-4 p-6">
+      <div><h1 class="text-lg font-semibold">Код подтверждения</h1><p class="mt-1 text-sm text-slate-500">Откройте приложение-аутентификатор и введите 6-значный код. Можно использовать резервный код.</p></div>
+      {% if error %}<div class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{{ error }}</div>{% endif %}
+      <input class="input text-center text-xl tracking-[.4em]" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required placeholder="000000" maxlength="12">
+      <button class="btn btn-primary w-full !py-2.5">Подтвердить</button>
+      <a href="/login" class="block text-center text-sm text-slate-500 hover:text-slate-800">Назад ко входу</a>
+    </form>
+  </div>
+</body>
+</html>

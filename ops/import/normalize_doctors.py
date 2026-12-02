@@ -192,12 +192,14 @@ for key, rs in by_key.items():
             cl.append(c[0].upper() + c[1:] if not re.match(r"[кд]\.м\.н", c, re.I) else c.lower())
     category = ", ".join(cl)
     rv = next((parse_exp(r.get("reviews")) for r in rs if parse_exp(r.get("reviews")) is not None), None)
-    phone, extra_phones = parse_phone(first(rs, "phone"))
-    if not phone:
-        for r in rs:
-            phone, extra_phones = parse_phone(r.get("phone"))
-            if phone:
-                break
+    # все номера врача из всех его строк и листов: первый — основной, остальные — дополнительные
+    all_phones = []
+    for r in rs:
+        pr, ex = parse_phone(r.get("phone"))
+        for x in ([pr] if pr else []) + ex:
+            if x not in all_phones:
+                all_phones.append(x)
+    phone, extra_phones = (all_phones[0] if all_phones else None), all_phones[1:]
     comments, seen = [], set()
     for r in rs:
         for f in ("comment", "fail_reason", "not_int_reason", "not_fit_reason", "not_hired_reason", "impl_note", "need_contacts"):

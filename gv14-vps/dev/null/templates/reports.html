@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Отчёты · HireFlow{% endblock %}
+{% block content %}
+<h1 class="text-xl font-semibold tracking-tight">Отчёт «Движение статусов кандидатов»</h1>
+<p class="text-sm text-slate-500">Сколько переходов в каждый статус произошло за период</p>
+
+<form method="get" action="/reports" class="card mt-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+  <div class="flex items-end gap-1 lg:col-span-1">
+    <label class="block w-full"><span class="label">Период</span>
+      <select class="input" name="mode" data-reset-dates>
+        <option value="month" {% if mode == "month" %}selected{% endif %}>По месяцам</option>
+        <option value="day" {% if mode == "day" %}selected{% endif %}>По дням</option>
+      </select></label>
+  </div>
+  <label class="block"><span class="label">С</span><input class="input" type="{{ 'date' if mode == 'day' else 'month' }}" name="from" value="{{ from_val }}"></label>
+  <label class="block"><span class="label">По</span><input class="input" type="{{ 'date' if mode == 'day' else 'month' }}" name="to" value="{{ to_val }}"></label>
+  <label class="block"><span class="label">Вакансия</span>
+    <select class="input" name="vacancy"><option value="">Не фильтровать</option>{% for v in vacancies %}<option value="{{ v.id }}" {% if f_vacancy == v.id %}selected{% endif %}>{{ v.title }}</option>{% endfor %}</select></label>
+  <label class="block"><span class="label">Сотрудник</span>
+    <select class="input" name="user"><option value="">Все</option>{% for u in users %}<option value="{{ u.id }}" {% if f_user == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+  <label class="block"><span class="label">Воронка</span>
+    <select class="input" name="funnel">{% for f in funnels %}<option value="{{ f.id }}" {% if f_funnel == f.id %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></label>
+  <div class="flex gap-2 sm:col-span-2 lg:col-span-6">
+    <button class="btn btn-primary">Сформировать отчёт</button>
+    <a class="btn" href="/reports?mode={{ mode }}&from={{ from_val }}&to={{ to_val }}&vacancy={{ f_vacancy or '' }}&user={{ f_user or '' }}&funnel={{ f_funnel }}&export=1">Сохранить в Excel (CSV)</a>
+  </div>
+</form>
+
+<div class="card mt-4 overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-sm">
+      <thead><tr class="bg-slate-50 text-left">
+        <th class="th sticky left-0 bg-slate-50">Статус</th>
+        {% for l in labels %}<th class="th text-right">{{ l }}</th>{% endfor %}
+        <th class="th text-right">Итого</th>
+      </tr></thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for r in rows %}
+        <tr class="hover:bg-slate-50/70">
+          <td class="td sticky left-0 whitespace-nowrap bg-surface"><span class="mr-2 inline-block h-2.5 w-2.5 rounded-full dot c-{{ r.color }}"></span>{{ r.name }}</td>
+          {% for c in r.cells %}<td class="td text-right tabular-nums {{ '' if c else 'text-slate-300' }}">{{ c if c else "·" }}</td>{% endfor %}
+          <td class="td text-right font-semibold tabular-nums">{{ r.total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-600">Всего переходов: <b>{{ grand }}</b></div>
+</div>
+{% endblock %}
