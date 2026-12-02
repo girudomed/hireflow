@@ -2,32 +2,33 @@
 {% block title %}Сообщения · HireFlow{% endblock %}
 {% block content %}
 {% from "_macros.html" import icon %}
-<div class="flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <h1 class="text-xl font-semibold tracking-tight">Сообщения</h1>
-    <p class="text-sm text-slate-500">Переписка с соискателями из ваших мессенджеров (через Retynex). Поиск находит и тех, с кем ещё не было связи, — откройте и напишите.</p>
-  </div>
-  {% include "inbox/_status.html" %}
-</div>
-
-<div class="mt-4 grid gap-4 lg:grid-cols-[22rem_1fr]">
-  <section class="card flex h-[calc(100vh-11rem)] min-h-[28rem] flex-col overflow-hidden">
-    <form class="space-y-2 border-b border-slate-100 p-3" hx-get="/inbox/list" hx-target="#chat-list" hx-trigger="input delay:250ms, change">
-      <input class="input" type="search" name="q" value="{{ q.q }}" placeholder="Найти среди всех соискателей: имя, телефон…" autocomplete="off" aria-label="Поиск">
-      <div class="flex flex-wrap gap-1 text-xs">
-        {% for t in [["", "С чатами", n_all], ["unanswered", "Без ответа", n_unans], ["nochat", "Нет чата", n_nochat], ["mine", "Мои", ""], ["attention", "Важные", ""]] %}
-        <label class="cursor-pointer"><input type="radio" name="f" value="{{ t[0] }}" class="peer sr-only" {% if q.f == t[0] %}checked{% endif %}>
-          <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-100 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:font-medium peer-checked:text-brand-700">{{ t[1] }}{% if t[2] != "" %} <span class="num text-slate-400">{{ t[2] }}</span>{% endif %}</span></label>
+<div class="wa wa-shell relative" id="wa" data-view="{{ 'chat' if q.cand else 'list' }}">
+  <aside class="wa-list" aria-label="Чаты">
+    <div class="wa-head justify-between">
+      <h1 class="text-[1.05rem] font-semibold">Сообщения</h1>
+      <div class="flex items-center gap-1">
+        {% if status.configured %}
+        <span class="hidden text-[11px] sm:inline" style="color:rgb(var(--wa-meta))" title="Последняя синхронизация с Retynex">{% if status.error %}ошибка синхр.{% elif status.last %}обновлено {{ status.last|ago }}{% endif %}</span>
+        <form method="post" action="/integrations/retynex/sync"><button class="wa-icon" title="Обновить из Retynex" aria-label="Обновить из Retynex" {% if status.busy %}disabled{% endif %}>{{ icon("refresh-cw") }}</button></form>
+        {% elif status.demo %}<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">демо-данные</span>{% endif %}
+      </div>
+    </div>
+    <form class="space-y-2 px-3 py-2.5" hx-get="/inbox/list" hx-target="#chat-list" hx-trigger="input delay:250ms from:input[name=q], change" role="search">
+      <label class="wa-search">{{ icon("search", "ic-sm") }}<input type="search" name="q" value="{{ q.q }}" placeholder="Поиск по всем соискателям" autocomplete="off" aria-label="Поиск по имени или телефону"></label>
+      <div class="wa-seg" role="radiogroup" aria-label="Фильтр чатов">
+        {% for t in [["", "Все", n_all], ["unanswered", "Без ответа", n_unans], ["nochat", "Без чата", n_nochat], ["mine", "Мои", ""], ["attention", "Важные", ""]] %}
+        <label><input type="radio" name="f" value="{{ t[0] }}" class="sr-only" {% if q.f == t[0] %}checked{% endif %}><span>{{ t[1] }}{% if t[2] != "" and t[2] %} <b class="num font-semibold">{{ t[2] }}</b>{% endif %}</span></label>
         {% endfor %}
       </div>
-      <select class="input !py-1 text-sm" name="channel" aria-label="Канал"><option value="">Все каналы</option>{% for c in channels %}<option value="{{ c.key }}" {% if q.channel == c.key %}selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
     </form>
     <div id="chat-list" class="min-h-0 flex-1 overflow-y-auto">{% include "inbox/_list.html" %}</div>
-  </section>
+  </aside>
 
-  <div id="thread" class="min-w-0">
+  <div id="thread" class="wa-thread relative">
     {% if thread %}{% with t = thread %}{% include "inbox/_thread.html" %}{% endwith %}
-    {% else %}<div class="card grid h-[calc(100vh-11rem)] min-h-[28rem] place-items-center p-8 text-center text-sm text-slate-400"><div>{{ icon("message-square", "ic-lg") }}<div class="mt-2">{% if status.configured or status.demo %}Чатов по контактам соискателей пока нет.{% else %}Retynex не подключён: задайте RETYNEX_API_KEY на сервере.{% endif %}</div></div></div>{% endif %}
+    {% else %}
+    <div class="wa-empty"><div class="max-w-xs px-6">{{ icon("message-square", "ic-lg") }}<p class="mt-3 font-medium" style="color:rgb(var(--wa-ink))">Выберите чат слева</p><p class="mt-1 text-sm">или найдите соискателя поиском — можно написать и тем, с кем переписки ещё не было.</p></div></div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

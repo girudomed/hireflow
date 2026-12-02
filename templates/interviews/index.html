@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Собеседования · HireFlow{% endblock %}
 {% block content %}
-{% from "_macros.html" import badge %}
+{% from "_macros.html" import badge, icon %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
     <h1 class="text-xl font-semibold tracking-tight">Календарь собеседований</h1>
@@ -41,10 +41,10 @@
         <div class="mb-1 flex justify-end"><span class="grid h-6 w-6 place-items-center rounded-full text-[11px] font-medium {{ 'bg-accent text-white' if d.today else '' }}">{{ d.day }}</span></div>
         <div class="space-y-0.5">
           {% for c in d.chips %}
-          <div class="truncate rounded px-1 py-0.5 text-[10px] leading-tight ring-1 ring-inset {{ c.status|badge_cls }}" title="{{ c.status|iv_ru }}">{% if c.status == "done" %}✓ {% elif c.status == "no_show" %}✕ {% elif c.status == "confirmed" %}● {% endif %}{{ c.time }} {{ c.name }}</div>
+          <div class="truncate rounded px-1 py-0.5 text-[10px] leading-tight ring-1 ring-inset {{ c.status|badge_cls }}" title="{{ c.status|iv_ru }}">{% if c.status == "done" %}{{ icon("check", "ic-sm") }} {% elif c.status == "no_show" %}{{ icon("x", "ic-sm") }} {% elif c.status == "confirmed" %}{{ icon("circle-check", "ic-sm") }} {% endif %}{{ c.time }} {{ c.name }}</div>
           {% endfor %}
           {% if d.extra %}<div class="px-1 text-[10px] text-slate-500">ещё {{ d.extra }}</div>{% endif %}
-          {% for c in d.tchips %}<div class="truncate rounded border border-dashed px-1 py-0.5 text-[10px] leading-tight {{ 'border-slate-200 text-slate-400 line-through' if c.done else ('border-indigo-300 text-indigo-700' if c.kind == 'call' else ('border-sky-300 text-sky-700' if c.kind == 'message' else 'border-slate-300 text-slate-600')) }}" title="{{ c.title }}">{{ "☎" if c.kind == "call" else ("✉" if c.kind == "message" else "•") }} {{ c.time }} {{ c.title }}</div>{% endfor %}
+          {% for c in d.tchips %}<div class="truncate rounded border border-dashed px-1 py-0.5 text-[10px] leading-tight {{ 'border-slate-200 text-slate-400 line-through' if c.done else ('border-indigo-300 text-indigo-700' if c.kind == 'call' else ('border-sky-300 text-sky-700' if c.kind == 'message' else 'border-slate-300 text-slate-600')) }}" title="{{ c.title }}">{{ icon("phone" if c.kind == "call" else ("message-square" if c.kind == "message" else "clock"), "ic-sm") }} {{ c.time }} {{ c.title }}</div>{% endfor %}
           {% if d.textra %}<div class="px-1 text-[10px] text-slate-400">+{{ d.textra }} напомин.</div>{% endif %}
         </div>
       </a>

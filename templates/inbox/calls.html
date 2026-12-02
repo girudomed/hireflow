@@ -33,7 +33,7 @@
         <tr class="hover:bg-slate-50">
           <td class="td whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m %H:%M") }}</td>
           <td class="td"><a href="/candidates/{{ r.candidate_id }}?tab=comms" class="font-medium hover:text-brand-600">{{ r.full_name }}</a></td>
-          <td class="td text-slate-500" title="{{ 'Исходящий' if r.direction == 'outbound' else 'Входящий' }}">{{ "↗" if r.direction == "outbound" else "↙" }}</td>
+          <td class="td text-slate-500" title="{{ 'Исходящий' if r.direction == 'outbound' else 'Входящий' }}">{{ icon("arrow-up-right" if r.direction == "outbound" else "arrow-down-left", "ic-sm") }}</td>
           <td class="td"><span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ out_cls[r.outcome] or 'bg-slate-100 text-slate-600 ring-slate-500/20' }}">{{ out_ru[r.outcome] or r.outcome }}</span></td>
           <td class="td num whitespace-nowrap text-[13px]">{% if r.duration_sec %}{{ (r.duration_sec // 60) }}:{{ "%02d"|format(r.duration_sec % 60) }}{% else %}—{% endif %}</td>
           <td class="td hidden text-[13px] text-slate-600 md:table-cell">{{ r.operator_name or "" }}</td>

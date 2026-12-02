@@ -1,8 +1,8 @@
-<li id="task-{{ t.id }}" class="group flex items-start gap-3 py-2.5">
+{% import "_macros.html" as m %}<li id="task-{{ t.id }}" class="group flex items-start gap-3 py-2.5">
   <button class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border text-xs {{ 'border-emerald-500 bg-emerald-500 text-white' if t.done else 'border-slate-300 hover:border-brand-500' }}"
-          hx-post="/tasks/{{ t.id }}/toggle" hx-target="#task-{{ t.id }}" hx-swap="outerHTML" title="Выполнено / вернуть">{% if t.done %}✓{% endif %}</button>
+          hx-post="/tasks/{{ t.id }}/toggle" hx-target="#task-{{ t.id }}" hx-swap="outerHTML" title="Выполнено / вернуть" aria-label="{{ 'Вернуть в работу' if t.done else 'Отметить выполненной' }}">{% if t.done %}{{ m.icon("check", "ic-sm") }}{% endif %}</button>
   <div class="min-w-0 flex-1">
-    <div class="text-sm {{ 'text-slate-400 line-through' if t.done else '' }}">{% if t.kind == "call" %}<span class="mr-1 text-indigo-600" title="Звонок">☎</span>{% elif t.kind == "message" %}<span class="mr-1 text-sky-600" title="Сообщение">✉</span>{% endif %}{{ t.title }}{% if t.outcome %} <span class="text-xs text-slate-400">· {{ t.outcome }}</span>{% endif %}</div>
+    <div class="text-sm {{ 'text-slate-400 line-through' if t.done else '' }}">{% if t.kind == "call" %}<span class="mr-1 text-indigo-600" title="Звонок">{{ m.icon("phone", "ic-sm") }}</span>{% elif t.kind == "message" %}<span class="mr-1 text-sky-600" title="Сообщение">{{ m.icon("message-square", "ic-sm") }}</span>{% endif %}{{ t.title }}{% if t.outcome %} <span class="text-xs text-slate-400">· {{ {"reached": "дозвонились", "no_answer": "не взял", "busy": "занято", "callback": "перезвонить", "wrong_number": "неверный номер", "declined": "отказ", "sent": "отправлено", "replied": "ответил", "done": "выполнено"}[t.outcome] or t.outcome }}</span>{% endif %}</div>
     <div class="text-xs {{ 'text-rose-600 font-medium' if (not t.done and t.due_at and t.due_at|overdue) else 'text-slate-500' }}">
       {% if t.due_at %}{{ t.due_at|dt }}{% else %}без срока{% endif %}
       {% if t.candidate_name %} · <a class="hover:underline" href="/candidates/{{ t.candidate_id }}">{{ t.candidate_name }}</a>{% endif %}

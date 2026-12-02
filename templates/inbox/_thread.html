@@ -1,123 +1,179 @@
 {% from "_macros.html" import avatar, icon, status_select %}
-{% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "amocrm": "amoCRM", "bitrix": "Битрикс", "unknown": "Чат"} %}
-{% set ch_dot = {"whatsapp": "bg-emerald-500", "telegram": "bg-sky-500", "max": "bg-violet-500", "vk": "bg-blue-500", "avito": "bg-lime-500"} %}
-<div class="grid gap-4 2xl:grid-cols-[1fr_19rem]">
-  <section class="card flex h-[calc(100vh-11rem)] min-h-[28rem] flex-col overflow-hidden">
-    <header class="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
-      {{ avatar(t.name, "h-10 w-10") }}
-      <div class="min-w-0 flex-1">
-        <a href="/candidates/{{ t.cid }}" class="block truncate font-semibold hover:text-brand-600">{{ t.name }}</a>
-        <div class="truncate text-xs text-slate-500">{% if t.phone %}<span class="num">{{ t.phone }}</span>{% else %}телефона нет{% endif %}{% if t.job_title %} · {{ t.job_title }}{% endif %}</div>
-      </div>
-      {% if t.unanswered %}<span class="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-medium text-rose-700">ждёт ответа: {{ t.unanswered }}</span>{% endif %}
-      <a href="/candidates/{{ t.cid }}" class="btn btn-sm">Карточка</a>
-    </header>
-
-    {# каналы, в которых чат реально есть #}
-    <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-2 text-sm">
-      {% if t.channels %}
-      <span class="text-xs text-slate-400">Чаты:</span>
-      {% if t.channels|length > 1 %}<a href="/inbox?cand={{ t.cid }}&ch=all" hx-get="/inbox/c/{{ t.cid }}?ch=all" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch=all" class="rounded-full border px-2.5 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if t.ch == 'all' else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}">Все</a>{% endif %}
-      {% for c in t.channels %}
-      <a href="/inbox?cand={{ t.cid }}&ch={{ c.key }}" hx-get="/inbox/c/{{ t.cid }}?ch={{ c.key }}" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch={{ c.key }}"
-         class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if t.ch == c.key else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}"><i class="dot h-1.5 w-1.5 {{ ch_dot[c.key] or 'bg-slate-400' }}"></i>{{ c.label }}{% if c.unanswered %}<span class="num rounded-full bg-rose-600 px-1.5 text-[10px] text-white">{{ c.unanswered }}</span>{% endif %}</a>
-      {% endfor %}
-      {% else %}
-      <span class="inline-flex items-center rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-500">нет чата</span>
-      <span class="text-xs text-slate-400">В Retynex переписки с этим контактом ещё нет — напишите первым ниже, чат появится здесь после ответа.</span>
-      {% endif %}
-    </div>
-
-    <div id="msgs" class="min-h-0 flex-1 space-y-1 overflow-y-auto bg-slate-50/70 px-4 py-3"
-         hx-get="/inbox/c/{{ t.cid }}?ch={{ t.ch }}" hx-trigger="every 45s" hx-select="#msgs > *" hx-swap="innerHTML">
-      {% for m in t.messages %}
-      {% set d = m.sent_at|dt("%d.%m.%Y") %}
-      {% if loop.first or d != loop.previtem.sent_at|dt("%d.%m.%Y") %}<div class="py-2 text-center text-[11px] font-medium text-slate-400">{{ d }}</div>{% endif %}
-      <div class="flex {{ 'justify-end' if m.direction == 'outbound' else 'justify-start' }}">
-        <div class="max-w-[78%] rounded-2xl px-3 py-1.5 text-sm {{ 'rounded-br-md bg-brand-600 text-white' if m.direction == 'outbound' else 'rounded-bl-md border border-slate-200 bg-surface text-slate-800' }}">
-          {% if m.is_deleted %}<span class="italic opacity-70">сообщение удалено</span>
-          {% elif m.body %}<div class="whitespace-pre-line break-words">{{ m.body }}</div>
-          {% else %}<span class="italic opacity-70">{{ m.kind or "вложение" }}</span>{% endif %}
-          <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{% if t.ch == "all" %}{{ ch_ru[m.channel] or "Чат" }} · {% endif %}{{ m.sent_at|dt("%H:%M") }}{% if m.is_edited %} · изм.{% endif %}</div>
+{% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "amocrm": "amoCRM", "bitrix": "Битрикс", "unknown": "Чат", "all": "Все каналы"} %}
+{% set ch_dot = {"whatsapp": "#25d366", "telegram": "#2aabee", "max": "#7c5cff", "vk": "#0077ff", "avito": "#97cf26"} %}
+{% set md = t.med or {} %}
+{% set months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"] %}
+{# ───────────────────── чат ───────────────────── #}
+<section class="wa-chat" aria-label="Переписка с {{ t.name }}">
+  <header class="wa-head">
+    <button type="button" class="wa-icon wa-back -ml-2" data-wa-back aria-label="К списку чатов">{{ icon("chevron-left") }}</button>
+    <a href="/candidates/{{ t.cid }}" class="shrink-0" aria-label="Карточка соискателя">{{ avatar(t.name, "h-10 w-10 text-sm") }}</a>
+    <button type="button" class="min-w-0 flex-1 text-left" data-wa-card aria-label="Показать карточку соискателя">
+      <span class="block truncate text-[0.98rem] font-semibold">{{ t.name }}</span>
+      <span class="block truncate text-xs" style="color:rgb(var(--wa-meta))">
+        {% if md.specialties %}{{ md.specialties[:2]|join(", ") }}{% elif t.job_title %}{{ t.job_title }}{% endif %}
+        {% if t.last_in %} · отвечал(а) {{ t.last_in|ago }}{% elif t.last_out %} · писали {{ t.last_out|ago }}{% endif %}
+      </span>
+    </button>
+    <div class="flex items-center">
+      {% if t.phone %}<a class="wa-icon" href="tel:{{ t.phone|tel }}" title="Позвонить {{ t.phone }}" aria-label="Позвонить">{{ icon("phone") }}</a>{% endif %}
+      <button type="button" class="wa-icon wa-card-toggle hidden md:inline-grid" data-wa-card title="Карточка соискателя" aria-label="Карточка соискателя">{{ icon("panel-right") }}</button>
+      <details class="relative">
+        <summary class="wa-icon list-none" aria-label="Ещё">{{ icon("ellipsis") }}</summary>
+        <div class="pop right-0 mt-1 w-60 py-1 text-sm">
+          <a class="menu-item" href="/candidates/{{ t.cid }}">{{ icon("user", "ic-sm") }} Открыть карточку</a>
+          {% if t.digits %}<a class="menu-item" target="_blank" rel="noopener" href="https://wa.me/{{ t.digits }}">{{ icon("external-link", "ic-sm") }} Открыть в WhatsApp</a>{% endif %}
+          {% if t.telegram %}<a class="menu-item" target="_blank" rel="noopener" href="https://t.me/{{ t.telegram }}">{{ icon("external-link", "ic-sm") }} Открыть в Telegram</a>{% endif %}
+          {% if t.phone %}<button type="button" class="menu-item" data-copy-text="{{ t.phone }}">{{ icon("copy", "ic-sm") }} Скопировать номер</button>{% endif %}
+          <a class="menu-item" href="/candidates/{{ t.cid }}?tab=comms">{{ icon("smartphone", "ic-sm") }} Звонки и записи</a>
         </div>
-      </div>
-      {% else %}
-      <div class="grid h-full place-items-center py-10 text-center text-sm text-slate-400"><div>{{ icon("message-square", "ic-lg") }}<div class="mt-2">{{ "Сообщений пока нет" if t.has_chat else "Чата пока нет — выберите мессенджер ниже и напишите первым" }}</div></div></div>
-      {% endfor %}
+      </details>
     </div>
+  </header>
 
-    {# ответ: сначала каналы, где чат подтверждён, затем доступные по контактам #}
-    {% set v = t.verified %}
-    <div class="border-t border-slate-100 p-3" data-composer data-cid="{{ t.cid }}" data-phone="{{ t.digits }}" data-tg="{{ t.telegram }}" data-email="{{ t.email or '' }}">
-      <div class="flex flex-wrap items-center gap-2">
-        <select id="msg-tpl" class="input !w-auto !py-1 text-sm" aria-label="Шаблон"><option value="">Шаблон…</option>{% for tp in t.templates %}<option value="{{ tp.id }}">{{ tp.name }}</option>{% endfor %}</select>
-        <span class="text-xs text-slate-400">Отправка — из вашего мессенджера; в историю запишется отметка.</span>
+  {% if t.tabs %}
+  <nav class="wa-tabs" aria-label="Каналы переписки">
+    {% if t.channels|length > 1 %}
+    <a href="/inbox?cand={{ t.cid }}&ch=all" hx-get="/inbox/c/{{ t.cid }}?ch=all" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch=all" class="wa-tab {{ 'on' if t.ch == 'all' else '' }}">Все</a>
+    {% endif %}
+    {% for tb in t.tabs %}
+    <a href="/inbox?cand={{ t.cid }}&ch={{ tb.key }}" hx-get="/inbox/c/{{ t.cid }}?ch={{ tb.key }}" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch={{ tb.key }}"
+       class="wa-tab {{ 'on' if t.ch == tb.key else '' }}" {% if t.ch == tb.key %}aria-current="page"{% endif %}
+       title="{% if tb.virtual_ %}Чата ещё нет — можно написать первым{% elif tb.primary %}Основной канал: здесь последняя переписка{% else %}{{ tb.label }}{% endif %}">
+      <i class="ch-dot" style="background:{{ ch_dot[tb.key] or '#94a3b8' }}"></i>{{ tb.label }}
+      {% if tb.virtual_ %}<span class="text-[11px] font-normal opacity-70">новый чат</span>{% elif tb.primary and t.tabs|length > 1 %}<span class="prim">основной</span>{% endif %}
+      {% if tb.unanswered %}<span class="unread num">{{ tb.unanswered }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  <div id="msgs" class="wa-msgs" hx-get="/inbox/c/{{ t.cid }}?ch={{ t.ch }}" hx-trigger="every 30s" hx-select="#msgs > *" hx-swap="innerHTML" aria-live="polite">
+    {% for m in t.messages %}
+    {% set d = m.sent_at|dt("%Y-%m-%d") %}
+    {% set newday = loop.first or d != loop.previtem.sent_at|dt("%Y-%m-%d") %}
+    {% if newday %}<div class="wa-day"><span>{{ m.sent_at|day_label }}</span></div>{% endif %}
+    <div class="wa-row {{ 'out' if m.direction == 'outbound' else 'in' }} {{ 'first' if newday or loop.previtem.direction != m.direction else '' }}">
+      <div class="bubble">
+        {% if t.ch == "all" and (newday or loop.previtem.channel != m.channel) %}<span class="src">{{ ch_ru[m.channel] or "Чат" }}</span>{% endif %}
+        {% if m.is_deleted %}<span class="gone">Сообщение удалено</span>
+        {% elif m.body %}<span class="whitespace-pre-line">{{ m.body }}</span>
+        {% else %}<span class="gone">{{ icon("paperclip", "ic-sm") }} {{ m.kind or "вложение" }}</span>{% endif %}
+        <span class="meta">{% if m.is_edited %}изм. {% endif %}{{ m.sent_at|dt("%H:%M") }}{% if m.direction == "outbound" %}{% if m.delivery == "read" %}{{ icon("check-check", "tick read") }}{% elif m.delivery == "delivered" %}{{ icon("check-check", "tick") }}{% else %}{{ icon("check", "tick") }}{% endif %}{% endif %}</span>
       </div>
-      <textarea id="msg-body" rows="2" class="input mt-2" placeholder="Текст сообщения"></textarea>
-      {% if t.can_send %}
-      <div class="mt-2 flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-primary" data-hf-send data-cid="{{ t.cid }}">{{ icon("send", "ic-sm") }} Отправить в WhatsApp</button>
-        <span id="wa-badge">{% if t.wa_known == true %}<span class="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">✓ номер есть в WhatsApp</span>{% elif t.wa_known == false %}<span class="rounded bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">нет WhatsApp на этом номере</span>{% endif %}</span>
-        <button type="button" class="text-xs text-slate-500 hover:text-brand-600 hover:underline" hx-post="/inbox/check-wa/{{ t.cid }}" hx-target="#wa-badge" hx-swap="innerHTML">проверить номер</button>
-        <span class="text-xs text-slate-400">Уйдёт с номера Азура; ответ появится в чате сам.</span>
+    </div>
+    {% else %}
+    <div class="flex h-full items-center justify-center">
+      <div class="wa-day"><span class="!normal-case !tracking-normal">
+        {% if not t.tabs %}У соискателя нет телефона и мессенджеров — <a class="underline" href="/candidates/{{ t.cid }}/edit">добавьте контакт</a>
+        {% else %}Сообщений пока нет — напишите первым{% endif %}</span></div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if t.tabs %}
+  <div class="wa-hint" id="wa-hint">
+    {% if t.ch_mode == "api" %}{{ icon("check-check", "ic-sm") }} <span>{{ ch_ru[t.send_ch] }} · отправка с номера компании, ответ придёт сюда</span>
+      <span id="wa-badge">{% if t.wa_known == false %}<span class="font-medium text-rose-600">· на этом номере нет WhatsApp</span>{% endif %}</span>
+    {% elif t.ch_mode == "wa_link" %}{{ icon("external-link", "ic-sm") }} <span>WhatsApp · откроется приложение с этим текстом (канал отправки не подключён в Настройках)</span>
+    {% elif t.ch_mode == "tg_link" %}{{ icon("external-link", "ic-sm") }} <span>Telegram · текст скопируется и откроется чат — вставьте и отправьте</span>
+    {% else %}{{ icon("copy", "ic-sm") }} <span>{{ ch_ru[t.send_ch] or "Чат" }} · текст скопируется — вставьте его в чат {{ ch_ru[t.send_ch] or "" }}</span>{% endif %}
+  </div>
+  <form class="wa-compose" data-compose data-cid="{{ t.cid }}" data-ch="{{ t.send_ch }}" data-mode="{{ t.ch_mode }}" data-phone="{{ t.digits }}" data-tg="{{ t.telegram }}">
+    <details class="relative">
+      <summary class="wa-icon list-none" title="Шаблоны сообщений" aria-label="Шаблоны сообщений">{{ icon("sticky-note") }}</summary>
+      <div class="pop bottom-full left-0 mb-2 max-h-72 w-72 overflow-y-auto py-1 text-sm">
+        <div class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Шаблоны</div>
+        {% for tp in t.templates %}<button type="button" class="menu-item" data-tpl="{{ tp.id }}">{{ tp.name }}</button>{% else %}<a class="menu-item" href="/settings/templates">Создать шаблон…</a>{% endfor %}
       </div>
-      {% endif %}
-      <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <span class="text-xs text-slate-400">{{ "Или открыть в приложении:" if t.can_send else "Написать через:" }}</span>
-        {# подтверждённые каналы (чат есть в Retynex) #}
-        {% if "whatsapp" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="wa" {% if not t.digits %}disabled{% endif %} title="Чат в WhatsApp уже есть">✓ WhatsApp</button>{% endif %}
-        {% if "telegram" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="tg" title="Чат в Telegram уже есть">✓ Telegram</button>{% endif %}
-        {% if "max" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="max" data-label="MAX" title="Чат в MAX уже есть: текст скопируется, вставьте в чат">✓ MAX</button>{% endif %}
-        {% for k in ["vk", "avito", "amocrm", "bitrix", "wahelp", "umnico", "wazzup", "wappi"] %}{% if k in v %}<button type="button" class="btn btn-sm btn-primary" data-send="copy" data-label="{{ ch_ru[k] or k }}" title="Текст скопируется — вставьте в чат {{ ch_ru[k] or k }}">✓ {{ ch_ru[k] or k }}</button>{% endif %}{% endfor %}
-        {% if "email" in v and t.email %}<button type="button" class="btn btn-sm btn-primary" data-send="mail">✓ Почта</button>{% endif %}
-        {# остальное — по контактам, чата в Retynex ещё нет #}
-        {% if t.digits and "whatsapp" not in v %}<button type="button" class="btn btn-sm" data-send="wa" title="Чата в WhatsApp в Retynex ещё нет — откроется по номеру">WhatsApp</button>{% endif %}
-        {% if (t.telegram or t.digits) and "telegram" not in v %}<button type="button" class="btn btn-sm" data-send="tg" title="Чата в Telegram в Retynex ещё нет">Telegram</button>{% endif %}
-        {% if t.digits %}<button type="button" class="btn btn-sm" data-send="viber" title="По номеру телефона">Viber</button>{% endif %}
-        {% if t.email and "email" not in v %}<button type="button" class="btn btn-sm" data-send="mail">Почта</button>{% endif %}
-        <button type="button" class="btn btn-sm" data-send="copy">Копировать</button>
-        {% if not t.digits and not t.telegram and not t.email %}<span class="text-xs text-rose-600">У соискателя нет контактов — <a class="underline" href="/candidates/{{ t.cid }}/edit">добавить</a></span>{% endif %}
-      </div>
-      <div class="mt-1.5 text-[11px] text-slate-400">{% if v %}<b class="text-brand-700">✓</b> — чат с этим человеком уже есть в Retynex (подтверждено). Остальные — по телефону/нику из карточки.{% else %}Чатов в Retynex ещё нет: кнопки ниже открываются по телефону и контактам из карточки.{% endif %}</div>
+    </details>
+    <textarea id="msg-body" name="text" rows="1" placeholder="Введите сообщение" aria-label="Сообщение" autocomplete="off"></textarea>
+    <button class="wa-send" type="submit" title="Отправить (Enter)" aria-label="Отправить">{{ icon("send") }}</button>
+  </form>
+  {% endif %}
+</section>
+
+{# ───────────────────── карточка соискателя ───────────────────── #}
+<aside class="wa-card" id="wa-card" aria-label="Карточка соискателя">
+  <section class="text-center">
+    <div class="wa-card-toggle -mx-2 -mt-2 mb-1 flex items-center justify-between"><button type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium hover:bg-slate-100" data-wa-card>{{ icon("chevron-left", "ic-sm") }} К переписке</button><button type="button" class="wa-icon hidden md:inline-grid" data-wa-card aria-label="Закрыть карточку">{{ icon("x") }}</button></div>
+    <a href="/candidates/{{ t.cid }}" class="mx-auto inline-block">{{ avatar(t.name, "h-16 w-16 text-lg") }}</a>
+    <a href="/candidates/{{ t.cid }}" class="mt-2 block text-[1.02rem] font-semibold leading-snug hover:underline">{{ t.name }}</a>
+    <div class="mt-0.5 text-sm" style="color:rgb(var(--wa-meta))">{% if md.specialties %}{{ md.specialties|join(", ") }}{% else %}{{ t.job_title or "Специальность не указана" }}{% endif %}</div>
+    <div class="mt-2 flex flex-wrap justify-center gap-1.5 text-xs">
+      {% if md.exp_years is defined and md.exp_years is not none %}<span class="num rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">стаж {{ md.exp_years }} {{ "год" if md.exp_years % 10 == 1 and md.exp_years % 100 != 11 else ("года" if md.exp_years % 10 in [2, 3, 4] and md.exp_years % 100 not in [12, 13, 14] else "лет") }}</span>{% endif %}
+      {% if md.category %}<span class="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-800">{{ md.category }}</span>{% endif %}
+      {% if t.city %}<span class="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600">{{ t.city }}</span>{% endif %}
     </div>
   </section>
 
-  <aside class="space-y-4 2xl:h-[calc(100vh-11rem)] 2xl:overflow-y-auto">
-    <section class="card p-4 text-sm">
-      <h2 class="mb-2 text-sm font-semibold">Этап</h2>
-      {{ status_select(t.statuses, t.funnel_id, t.status_id, t.status_name, t.cid, t.app.id if t.app else none, groups, true) }}
-      <div class="mt-2 text-xs text-slate-500">{% if t.app %}{{ t.app.title }}{% else %}Без вакансии{% endif %}{% if t.owner_name %} · ведёт {{ t.owner_name }}{% endif %}</div>
-      {% if t.next_iv %}<div class="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} собеседование {{ t.next_iv.at|dt("%d.%m %H:%M") }}</div>{% endif %}
-      <div class="mt-3 flex flex-wrap gap-1.5">
-        <button type="button" class="btn btn-sm" data-tr data-cid="{{ t.cid }}" data-state="planned">{{ icon("calendar-days", "ic-sm") }} Назначить собеседование</button>
+  <section>
+    <h3>Этап</h3>
+    {{ status_select(t.statuses, t.funnel_id, t.status_id, t.status_name, t.cid, t.app.id if t.app else none, groups, true) }}
+    <dl class="wa-kv mt-2.5">
+      <dt>Вакансия</dt><dd title="{{ t.app.title if t.app else '' }}">{{ t.app.title if t.app else "—" }}</dd>
+      <dt>Ведёт</dt><dd>{{ t.owner_name or "не назначен" }}</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h3>Контакты</h3>
+    <dl class="wa-kv">
+      <dt>Телефон</dt><dd>{% if t.phone %}<a class="num hover:underline" href="tel:{{ t.phone|tel }}">{{ t.phone }}</a>{% else %}<a class="text-brand-600 hover:underline" href="/candidates/{{ t.cid }}/edit">добавить</a>{% endif %}</dd>
+      {% for ph in (md.extra_phones or []) %}<dt>Доп. номер</dt><dd><a class="num hover:underline" href="tel:{{ ph|tel }}">{{ ph }}</a></dd>{% endfor %}
+      {% if t.email %}<dt>Почта</dt><dd class="truncate"><a class="hover:underline" href="mailto:{{ t.email }}">{{ t.email }}</a></dd>{% endif %}
+      {% if t.telegram %}<dt>Telegram</dt><dd>@{{ t.telegram }}</dd>{% endif %}
+    </dl>
+  </section>
+
+  <section>
+    <h3>Последний контакт</h3>
+    <dl class="wa-kv">
+      <dt>Писали</dt><dd>{{ t.last_out|ago if t.last_out else "—" }}</dd>
+      <dt>Отвечал(а)</dt><dd>{{ t.last_in|ago if t.last_in else "—" }}</dd>
+      <dt>Звонили</dt><dd>{{ t.last_call|ago if t.last_call else "—" }}{% if t.calls_n %} <span style="color:rgb(var(--wa-meta))">· {{ t.calls_n }} зв., {{ t.talked_n }} разг.</span>{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h3>Ближайшее <button type="button" class="font-medium normal-case tracking-normal text-brand-600 hover:underline" data-tr data-cid="{{ t.cid }}" data-state="planned">+ собеседование</button></h3>
+    {% if t.next_iv %}<div class="flex items-center gap-2 text-sm">{{ icon("calendar-days", "ic-sm") }}<span>Собеседование <b>{{ t.next_iv.at|dt("%d.%m, %H:%M") }}</b></span></div>{% endif %}
+    {% if t.next_task %}<div class="mt-1.5 flex items-start gap-2 text-sm">{{ icon("phone" if t.next_task.kind == "call" else ("message-square" if t.next_task.kind == "message" else "clock"), "ic-sm") }}<span><span class="{{ 'font-semibold text-rose-600' if t.next_task.due|overdue else 'font-medium' }}">{{ t.next_task.due|dt("%d.%m, %H:%M") }}</span> · {{ t.next_task.title }}</span></div>{% endif %}
+    {% if not t.next_iv and not t.next_task %}<p class="text-sm" style="color:rgb(var(--wa-meta))">Ничего не запланировано</p>{% endif %}
+  </section>
+
+  <section>
+    <h3>Задачи</h3>
+    <div id="tasks-block">{% with c = {"id": t.cid}, tasks = t.tasks %}{% include "candidates/_tasks.html" %}{% endwith %}</div>
+  </section>
+
+  {% if t.dialogs %}{% set d = t.dialogs[0] %}
+  <section>
+    <details>
+      <summary class="flex cursor-pointer list-none items-center justify-between text-[0.72rem] font-semibold uppercase tracking-wide" style="color:rgb(var(--wa-meta))"><span>Разбор диалога (AI){% if d.needs_attention %} <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-amber-800">требует внимания</span>{% endif %}</span>{{ icon("chevron-down", "ic-sm") }}</summary>
+      <div class="mt-2 space-y-1.5 text-sm">
+        {% if d.next_action %}<p><span style="color:rgb(var(--wa-meta))">Следующий шаг:</span> <b>{{ d.next_action }}</b></p>{% endif %}
+        {% if d.intent %}<p><span style="color:rgb(var(--wa-meta))">Намерение:</span> {{ d.intent }}</p>{% endif %}
+        {% if d.conclusion %}<p><span style="color:rgb(var(--wa-meta))">Итог:</span> {{ d.conclusion }}</p>{% endif %}
+        {% if d.deal_probability is not none %}<p><span style="color:rgb(var(--wa-meta))">Вероятность выхода:</span> {{ d.deal_probability }}%</p>{% endif %}
       </div>
-      <div class="mt-2 text-xs text-slate-400">Звонков: {{ t.calls_n }}, разговоров: {{ t.talked_n }}</div>
-    </section>
+    </details>
+  </section>
+  {% endif %}
 
-    {% if t.dialogs %}
-    {% set d = t.dialogs[0] %}
-    <section class="card p-4 text-sm">
-      <h2 class="mb-2 flex items-center gap-1.5 text-sm font-semibold">{{ icon("sparkles", "ic-sm") }} Разбор диалога</h2>
-      {% if d.needs_attention %}<div class="mb-2 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">Требует внимания</div>{% endif %}
-      {% if d.intent %}<div class="text-xs text-slate-500">Намерение</div><div class="mb-2">{{ d.intent }}</div>{% endif %}
-      {% if d.conclusion %}<div class="text-xs text-slate-500">Итог</div><div class="mb-2">{{ d.conclusion }}</div>{% endif %}
-      {% if d.next_action %}<div class="text-xs text-slate-500">Следующий шаг</div><div class="mb-2 font-medium">{{ d.next_action }}</div>{% endif %}
-      {% if d.deal_probability is not none %}<div class="text-xs text-slate-500">Вероятность выхода: {{ d.deal_probability }}%</div><div class="bar mt-1"><i style="width:{{ d.deal_probability }}%"></i></div>{% endif %}
-      <div class="mt-2 flex gap-3 text-xs text-slate-500">{% if d.operator_score is not none %}<span>Работа сотрудника: <b class="text-slate-700">{{ d.operator_score }}</b>/100</span>{% endif %}{% if d.operator_name %}<span>{{ d.operator_name }}</span>{% endif %}</div>
-    </section>
-    {% endif %}
-
-    <section class="card p-4 text-sm">
-      <h2 class="mb-1 text-sm font-semibold">Задачи</h2>
-      <div id="tasks-block">{% with c = {"id": t.cid}, tasks = t.tasks %}{% include "candidates/_tasks.html" %}{% endwith %}</div>
-      {% if t.scenarios_active %}
-      <form method="post" action="/scenarios/enroll" class="mt-3 flex gap-1.5 border-t border-slate-100 pt-3"><input type="hidden" name="ids" value="{{ t.cid }}"><select class="input !py-1 text-xs" name="scenario_id" aria-label="Сценарий">{% for sc in t.scenarios_active %}<option value="{{ sc[0] }}">{{ sc[1] }}</option>{% endfor %}</select><button class="btn btn-sm">Сценарий</button></form>
-      {% endif %}
-    </section>
-
-    <section class="card p-4 text-sm">
-      <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">История</h2><a class="text-xs text-brand-600 hover:underline" href="/candidates/{{ t.cid }}?tab=history">вся →</a></div>
-      <div class="max-h-[26rem] overflow-y-auto pr-1">{% with timeline = t.timeline[:40] %}{% include "candidates/_timeline.html" %}{% endwith %}</div>
-    </section>
-  </aside>
-</div>
+  <section>
+    <h3>История <a class="font-medium normal-case tracking-normal text-brand-600 hover:underline" href="/candidates/{{ t.cid }}?tab=history">вся</a></h3>
+    <div class="wa-seg mb-2" data-hist-filter role="radiogroup" aria-label="Фильтр истории">
+      {% for f in [["", "Всё"], ["msg", "Чат"], ["call", "Звонки"], ["work", "Этапы"]] %}<label><input type="radio" name="hist-{{ t.cid }}" value="{{ f[0] }}" class="sr-only" {% if loop.first %}checked{% endif %}><span>{{ f[1] }}</span></label>{% endfor %}
+    </div>
+    <div data-hist>
+      {% for a in t.timeline[:60] %}
+      {% set grp = "msg" if a.kind in ["chat", "email"] else ("call" if a.kind == "call" else "work") %}
+      <div class="wa-ev" data-k="{{ grp }}">
+        <span class="ico">{{ icon(a.kind|kind_icon or "file-text", "ic-sm") }}</span>
+        <div class="min-w-0"><div class="line-clamp-2 break-words">{{ a.body or a.kind|kind_ru }}</div><div class="t">{{ a.occurred_at|dt("%d.%m.%Y %H:%M") }}{% if a.user_name %} · {{ a.user_name }}{% endif %}</div></div>
+      </div>
+      {% else %}<p class="text-sm" style="color:rgb(var(--wa-meta))">Записей пока нет</p>{% endfor %}
+    </div>
+  </section>
+</aside>

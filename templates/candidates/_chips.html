@@ -1,0 +1,19 @@
+{% from "_macros.html" import icon %}
+{% if part != "count" %}<div id="flt-state" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if chips %}
+  <div class="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Активные фильтры">
+    {% for c in chips %}<button type="button" data-clear="{{ c["keys"] }}" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100" title="Убрать фильтр" aria-label="Убрать фильтр: {{ c.label }}">{{ c.label }} {{ icon("x", "ic-sm") }}</button>{% endfor %}
+    <a href="/candidates{% if board %}?mode=board{% endif %}" class="px-1 text-xs text-slate-600 hover:text-slate-900 hover:underline">Сбросить всё</a>
+    <details class="relative ml-auto">
+      <summary class="btn btn-sm cursor-pointer">{{ icon("bookmark", "ic-sm") }} Сохранить вид</summary>
+      <div class="pop right-0 z-40 mt-1 w-64 space-y-2 p-3">
+        <input class="input" name="name" form="save-view" placeholder="Название вида" required aria-label="Название вида">
+        {% if user.role == "admin" %}<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="shared" value="1" form="save-view"> Общий для команды</label>{% endif %}
+        <input type="hidden" name="qs" form="save-view" value="{{ current_qs }}">
+        <button class="btn btn-primary btn-sm w-full" form="save-view">Сохранить</button>
+      </div>
+    </details>
+  </div>
+  {% endif %}
+</div>{% endif %}
+{% if part != "chips" %}{% set pn = chips|selectattr("panel")|list|length %}<span id="flt-count" {% if oob %}hx-swap-oob="true"{% endif %}>{% if pn %}<span class="num rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white">{{ pn }}</span>{% endif %}</span>{% endif %}

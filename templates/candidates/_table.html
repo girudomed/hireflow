@@ -1,12 +1,12 @@
 {% from "_macros.html" import avatar, status_select, icon, stars %}
 {% macro th(key, label, sorts, f, cls="") %}<th class="th {{ cls }}"><a href="{{ sorts[key] }}" hx-get="{{ sorts[key] }}" hx-target="#results" hx-push-url="true" class="inline-flex items-center gap-1 hover:text-slate-900">{{ label }}{% if f.sort == key %}<span class="text-brand-600">{{ "↑" if f.dir == "asc" else "↓" }}</span>{% endif %}</a></th>{% endmacro %}
-{% macro tab(label, n, href, active, tone) %}<a href="{{ href }}" hx-get="{{ href }}" hx-target="#results" hx-push-url="true" class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm {{ 'bg-ink text-surface font-medium' if active else 'text-slate-600 hover:bg-slate-100' }}"><i class="dot c-{{ tone }} h-2 w-2"></i>{{ label }}<span class="num text-xs {{ 'opacity-70' if active else 'text-slate-400' }}">{{ n }}</span></a>{% endmacro %}
+{% macro tab(label, n, href, active, tone, st) %}<a href="{{ href }}" data-set-st="{{ st }}" role="tab" aria-selected="{{ 'true' if active else 'false' }}" class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm {{ 'bg-ink text-surface font-medium' if active else 'text-slate-600 hover:bg-slate-100' }}"><i class="dot c-{{ tone }} h-2 w-2"></i>{{ label }}<span class="num text-xs {{ 'opacity-70' if active else 'text-slate-400' }}">{{ n }}</span></a>{% endmacro %}
 
-<div class="no-scrollbar mb-3 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Статусы">
-  {{ tab("Новые", n_new, href_new, f.st == "_new", "emerald") }}
-  {{ tab("Все", n_all, href_all, f.st == "", "sky") }}
-  {% if n_none %}{{ tab("Без статуса", n_none, href_none, f.st == "_none", "slate") }}{% endif %}
-  {% for t in tabs %}{{ tab(t.name, t.n, tab_links[t.name], f.st == t.name, t.color) }}{% endfor %}
+<div class="no-scrollbar scroll-x-hint mb-3 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Этапы">
+  {{ tab("Все", n_all, href_all, f.st == "", "sky", "") }}
+  {% if n_new %}{{ tab("Новые", n_new, href_new, f.st == "_new", "emerald", "_new") }}{% endif %}
+  {% if n_none %}{{ tab("Без этапа", n_none, href_none, f.st == "_none", "slate", "_none") }}{% endif %}
+  {% for t in tabs %}{{ tab(t.name, t.n, tab_links[t.name], f.st == t.name, t.color, t.name) }}{% endfor %}
 </div>
 
 <form id="bulk" method="post" action="/candidates/bulk">
@@ -28,70 +28,105 @@
   </div>
 
   <div class="card overflow-hidden">
-    <div class="table-wrap">
+    <div class="table-wrap scroll-x-hint hidden md:block">
       <table class="min-w-full">
         <thead>
           <tr class="border-b border-slate-200">
             <th class="th w-8"><input type="checkbox" id="check-all" aria-label="Выбрать все"></th>
             {{ th("name", "Соискатель", sorts, f) }}
-            {{ th("status", "Статус", sorts, f) }}
-            <th class="th hidden lg:table-cell">Вакансия</th>
-            {{ th("source", "Источник", sorts, f, "hidden 2xl:table-cell") }}
-            {{ th("salary", "Ожидания", sorts, f, "hidden lg:table-cell") }}
-            {{ th("contact", "Активность", sorts, f, "hidden md:table-cell") }}
+            <th class="th">Контакты</th>
+            {{ th("status", "Этап", sorts, f) }}
+            <th class="th hidden 2xl:table-cell">Вакансия</th>
+            {{ th("contact", "Последняя связь", sorts, f, "hidden xl:table-cell") }}
+            {{ th("task", "Следующий шаг", sorts, f, "hidden lg:table-cell") }}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for r in rows %}
+          {% set md = r.med or {} %}
           <tr class="group hover:bg-slate-50">
             <td class="td"><input type="checkbox" name="ids" value="{{ r.id }}" class="row-check" aria-label="Выбрать {{ r.full_name }}"></td>
-            <td class="td min-w-[16rem]">
+            <td class="td min-w-[15rem]">
               <div class="flex items-start gap-3">
                 {{ avatar(r.full_name, "h-9 w-9 text-xs") }}
                 <div class="min-w-0">
                   <a href="/candidates/{{ r.id }}" class="font-medium text-slate-900 hover:text-brand-600">{{ r.full_name }}</a>
                   {% if not r.viewed and not r.status_id %}<span class="ml-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" title="Новый, не просмотрен"></span>{% endif %}
                   {% if r.rating %}<span class="ml-1 align-middle">{{ stars(r.rating) }}</span>{% endif %}
-                  <div class="truncate text-[13px] text-slate-600">{{ r.job_title or "Должность не указана" }}{% if r.company %} · <span class="text-slate-400">{{ r.company }}</span>{% endif %}</div>
-                  {% if r.med %}<div class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]">{% for sp in (r.med.specialties or [])[:2] %}<span class="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">{{ sp }}</span>{% endfor %}{% if r.med.exp_years is defined %}<span class="num rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">стаж {{ r.med.exp_years }}</span>{% endif %}{% if r.med.category %}<span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">{{ r.med.category }}</span>{% endif %}{% if r.med.schedule %}<span class="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700" title="{{ r.med.schedule }}">график</span>{% endif %}</div>{% endif %}
-                  <div class="text-xs text-slate-400">{% if r.phone %}<span class="num">{{ r.phone }}</span>{% endif %}{% if r.city %}{% if r.phone %} · {% endif %}{{ r.city }}{% endif %}{% if r.birth_date %} · {{ r.birth_date|age }}{% endif %}</div>
-                  {% if r.tags %}<div class="mt-1 flex flex-wrap gap-1">{% for t in r.tags[:3] %}<a class="chip" href="/candidates?tag={{ t|urlencode }}">#{{ t }}</a>{% endfor %}</div>{% endif %}
+                  <div class="mt-0.5 flex max-w-[22rem] items-center gap-1 overflow-hidden whitespace-nowrap text-[11px]">
+                    {% if md.specialties %}<span class="truncate rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700" title="{{ md.specialties|join(', ') }}">{{ md.specialties[0] }}</span>{% if md.specialties|length > 1 %}<span class="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700" title="{{ md.specialties[1:]|join(', ') }}">+{{ md.specialties|length - 1 }}</span>{% endif %}{% else %}<span class="truncate text-[13px] text-slate-600">{{ r.job_title or "Должность не указана" }}</span>{% endif %}
+                    {% if md.exp_years is defined %}<span class="num shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">стаж {{ md.exp_years }}</span>{% endif %}
+                    {% if md.category %}<span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{{ md.category }}</span>{% endif %}
+                  </div>
+                  {% if r.city or r.birth_date or r.company %}<div class="mt-0.5 truncate text-xs text-slate-500">{{ r.city or "" }}{% if r.birth_date %}{% if r.city %} · {% endif %}{{ r.birth_date|age }}{% endif %}{% if r.company %} · {{ r.company }}{% endif %}</div>{% endif %}
                 </div>
               </div>
             </td>
-            <td class="td min-w-[12rem]">{{ status_select(statuses, dfunnel, r.status_id, r.status_name, r.id, none, groups, false) }}</td>
-            <td class="td hidden max-w-[11rem] text-[13px] text-slate-600 lg:table-cell">{{ r.vacancy_title or "" }}</td>
-            <td class="td hidden whitespace-nowrap text-[13px] text-slate-600 2xl:table-cell">{{ r.source or "" }}</td>
-            <td class="td hidden whitespace-nowrap text-[13px] lg:table-cell">
-              {% if r.salary_expectation %}<span class="num">{{ r.salary_expectation|money }}&nbsp;{{ "₽" if r.currency == "RUB" else r.currency }}</span>{% else %}<span class="text-slate-400">договорная</span>{% endif %}
-              {% if r.experience %}<div class="text-xs text-slate-400">стаж {{ r.experience|exp_ru }}</div>{% endif %}
+            <td class="td whitespace-nowrap">
+              {% if r.phone %}
+              <div class="flex items-center gap-1.5">
+                <a href="tel:{{ r.phone|tel }}" class="num text-[13px] font-medium text-slate-800 hover:text-brand-600" title="Позвонить">{{ r.phone }}</a>
+                <a href="/inbox?cand={{ r.id }}" class="icon-btn !h-7 !w-7" title="Написать в мессенджере" aria-label="Написать {{ r.full_name }}">{{ icon("message-square", "ic-sm") }}</a>
+              </div>
+              {% if md.extra_phones %}<div class="text-xs text-slate-500">+ ещё {{ md.extra_phones|length }} {{ "номер" if md.extra_phones|length == 1 else "номера" }}</div>{% endif %}
+              {% if r.email %}<div class="max-w-[13rem] truncate text-xs text-slate-500">{{ r.email }}</div>{% endif %}
+              {% elif r.email or r.telegram %}
+              <div class="max-w-[13rem] truncate text-[13px] text-slate-700">{{ r.email or ("@" ~ r.telegram) }}</div>
+              <a href="/inbox?cand={{ r.id }}" class="text-xs text-brand-600 hover:underline">написать</a>
+              {% else %}
+              <span class="text-xs text-slate-500">нет контактов</span> <a href="/candidates/{{ r.id }}/edit" class="text-xs text-brand-600 hover:underline">добавить</a>
+              {% endif %}
             </td>
-            <td class="td hidden whitespace-nowrap text-xs md:table-cell">
-              <div class="{{ 'text-slate-600' if r.last_contact else 'text-slate-400' }}">{{ icon("message-square", "ic-sm") }} {{ (r.last_contact|ago) if r.last_contact else "нет контактов" }}</div>
-              {% if r.next_task %}<div class="mt-0.5 {{ 'font-medium text-rose-600' if r.next_task|overdue else 'text-slate-500' }}">{{ icon("clock", "ic-sm") }} {{ r.next_task|dt("%d.%m %H:%M") }}</div>{% endif %}
+            <td class="td min-w-[11rem]">{{ status_select(statuses, dfunnel, r.status_id, r.status_name, r.id, r.app_id, groups, false) }}</td>
+            <td class="td hidden max-w-[11rem] text-[13px] text-slate-600 2xl:table-cell">{{ r.vacancy_title or "—" }}</td>
+            <td class="td hidden whitespace-nowrap text-xs xl:table-cell">
+              {% if r.last_contact %}<span class="inline-flex items-center gap-1 text-slate-600" title="{{ r.last_contact|dt }}">{{ icon("message-square", "ic-sm") }} {{ r.last_contact|ago }}</span>
+              {% elif r.called_before %}<span class="text-slate-600" title="Звонок отмечен в выгрузке без даты">был обзвон (до HireFlow)</span>
+              {% else %}<span class="text-slate-500">не связывались</span>{% endif %}
+            </td>
+            <td class="td hidden whitespace-nowrap text-xs lg:table-cell">
+              {% if r.next_interview %}<div class="inline-flex items-center gap-1 font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} {{ r.next_interview|dt("%d.%m %H:%M") }}</div>{% endif %}
+              {% if r.next_task %}<div class="inline-flex items-center gap-1 {{ 'font-medium text-rose-600' if r.next_task|overdue else 'text-slate-600' }}">{{ icon("clock", "ic-sm") }} {{ r.next_task|dt("%d.%m %H:%M") }}</div>{% endif %}
+              {% if not r.next_interview and not r.next_task %}<span class="text-slate-500">—</span>{% endif %}
             </td>
           </tr>
           {% else %}
           <tr><td colspan="7" class="px-4 py-16 text-center">
             <div class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-slate-100 text-slate-400">{{ icon("users", "ic-lg") }}</div>
             <div class="mt-3 font-medium">Никого не нашли</div>
-            <div class="mt-1 text-sm text-slate-500">Измените фильтры, добавьте соискателя или загрузите базу из Excel.</div>
-            <div class="mt-4 flex justify-center gap-2"><a class="btn btn-primary" href="/candidates/new">{{ icon("plus") }} Соискатель</a><a class="btn" href="/candidates/import">{{ icon("upload") }} Импорт</a></div>
+            <div class="mt-1 text-sm text-slate-500">Уберите часть фильтров, добавьте соискателя или загрузите базу из Excel.</div>
+            <div class="mt-4 flex justify-center gap-2"><a class="btn" href="/candidates">Сбросить фильтры</a><a class="btn btn-primary" href="/candidates/new">{{ icon("plus") }} Соискатель</a></div>
           </td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    <ul class="divide-y divide-slate-100 md:hidden" aria-label="Соискатели">
+      {% for r in rows %}{% set md = r.med or {} %}
+      <li class="flex items-start gap-3 px-3 py-3">
+        {{ avatar(r.full_name, "h-10 w-10 text-xs") }}
+        <div class="min-w-0 flex-1">
+          <a href="/candidates/{{ r.id }}" class="block truncate font-medium text-slate-900">{{ r.full_name }}</a>
+          <div class="truncate text-xs text-slate-600">{{ (md.specialties or [r.job_title or ""])[:2]|join(", ") }}{% if md.exp_years is defined %} · стаж {{ md.exp_years }}{% endif %}</div>
+          <div class="mt-1">{% if r.status_name %}<span class="sbadge c-{{ r.status_color }}">{{ r.status_name }}</span>{% else %}<span class="text-xs text-slate-500">без этапа</span>{% endif %}</div>
+        </div>
+        <div class="flex shrink-0 flex-col items-end gap-1.5">
+          {% if r.phone %}<a href="tel:{{ r.phone|tel }}" class="btn btn-sm" aria-label="Позвонить {{ r.full_name }}">{{ icon("phone", "ic-sm") }}</a>{% endif %}
+          {% if r.phone or r.email or r.telegram %}<a href="/inbox?cand={{ r.id }}" class="btn btn-sm" aria-label="Написать {{ r.full_name }}">{{ icon("message-square", "ic-sm") }}</a>{% endif %}
+        </div>
+      </li>
+      {% else %}<li class="px-4 py-12 text-center text-sm text-slate-500">Никого не нашли — уберите часть фильтров</li>{% endfor %}
+    </ul>
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-600">
       <div>Найдено: <b class="num">{{ total }}</b></div>
       {% if pages > 1 %}
       <div class="flex items-center gap-2">
-        {% if page > 1 %}<a class="btn btn-sm" href="/candidates?{{ qs_base }}&page={{ page - 1 }}" hx-get="/candidates?{{ qs_base }}&page={{ page - 1 }}" hx-target="#results" hx-push-url="true">{{ icon("chevron-left", "ic-sm") }} Назад</a>{% endif %}
+        {% if page > 1 %}<a class="btn btn-sm" href="/candidates?{{ qs_base }}&page={{ page - 1 }}" hx-get="/candidates?{{ qs_base }}&page={{ page - 1 }}" hx-target="#results" hx-push-url="true" hx-swap="innerHTML show:#filters:top">{{ icon("chevron-left", "ic-sm") }} Назад</a>{% endif %}
         <span class="num">{{ page }} / {{ pages }}</span>
-        {% if page < pages %}<a class="btn btn-sm" href="/candidates?{{ qs_base }}&page={{ page + 1 }}" hx-get="/candidates?{{ qs_base }}&page={{ page + 1 }}" hx-target="#results" hx-push-url="true">Вперёд {{ icon("chevron-right", "ic-sm") }}</a>{% endif %}
+        {% if page < pages %}<a class="btn btn-sm" href="/candidates?{{ qs_base }}&page={{ page + 1 }}" hx-get="/candidates?{{ qs_base }}&page={{ page + 1 }}" hx-target="#results" hx-push-url="true" hx-swap="innerHTML show:#filters:top">Вперёд {{ icon("chevron-right", "ic-sm") }}</a>{% endif %}
       </div>
       {% endif %}
     </div>
   </div>
 </form>
-{% if htmx %}<a id="export-link" hx-swap-oob="true" href="{{ export_url }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в CSV</a><a id="export-xlsx" hx-swap-oob="true" href="{{ export_url|replace('export.csv', 'export.xlsx') }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в Excel</a>{% endif %}
+{% if htmx %}{% with oob = true, part = "both" %}{% include "candidates/_chips.html" %}{% endwith %}<a id="export-link" hx-swap-oob="true" href="{{ export_url }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в CSV</a><a id="export-xlsx" hx-swap-oob="true" href="{{ export_url|replace('export.csv', 'export.xlsx') }}" class="menu-item">{{ icon("download", "ic-sm") }} Экспорт в Excel</a>{% endif %}

@@ -149,8 +149,8 @@ pub const FROM_CANDS: &str = " FROM candidates c LEFT JOIN statuses s ON s.id = 
 
 pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
     qb.push(" WHERE c.archived = ").push_bind(f.archived == "1");
-    for w in f.q.split_whitespace() {
-        qb.push(" AND c.search LIKE ").push_bind(format!("%{}%", like_escape(&w.to_lowercase())));
+    for w in search_words(&f.q) {
+        qb.push(" AND c.search LIKE ").push_bind(format!("%{}%", like_escape(&w)));
     }
     match f.st.as_str() {
         "" => {}
@@ -159,6 +159,9 @@ pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
         }
         "_none" => {
             qb.push(" AND c.status_id IS NULL AND c.viewed");
+        }
+        "_nostage" => {
+            qb.push(" AND c.status_id IS NULL");
         }
         name => {
             qb.push(" AND s.name = ").push_bind(name.to_string());
@@ -314,6 +317,20 @@ pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
     }
 }
 
+/// Слова поиска; номер телефона в любом виде (8 987…, +7 (987) 187-09-92, 987-187) сводится к цифрам, 8 в начале → 7.
+pub fn search_words(q: &str) -> Vec<String> {
+    let t = q.trim();
+    let only_phone = !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || " +-()".contains(c)) && t.chars().filter(|c| c.is_ascii_digit()).count() >= 3;
+    if only_phone {
+        let mut d: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+        if d.len() == 11 && d.starts_with('8') {
+            d.replace_range(0..1, "7");
+        }
+        return vec![d];
+    }
+    t.split_whitespace().map(|w| w.to_lowercase()).collect()
+}
+
 /// Границы «сегодня» по часовому поясу отображения, в UTC.
 fn today_range() -> (DateTime<Utc>, DateTime<Utc>) {
     use chrono::TimeZone;
@@ -345,6 +362,7 @@ const LIST_SELECT: &str = "SELECT c.id, c.full_name, c.birth_date, c.email, c.ph
     c.status_id, s.name AS status_name, s.color AS status_color, s.grp AS status_grp, u.name AS owner_name, \
     (SELECT max(a.occurred_at) FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting')) AS last_contact, \
     (SELECT min(t.due_at) FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done) AS next_task, \
+    EXISTS (SELECT 1 FROM activities a WHERE a.candidate_id = c.id AND a.source = 'import' AND a.body LIKE 'Из выгрузки: звонили%') AS called_before, \
     (SELECT v.title FROM applications ap JOIN vacancies v ON v.id = ap.vacancy_id WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS vacancy_title, \
     (SELECT ap.id FROM applications ap WHERE ap.candidate_id = c.id ORDER BY ap.moved_at DESC LIMIT 1) AS app_id, c.med, \
     (SELECT min(i.scheduled_at) FROM interviews i WHERE i.candidate_id = c.id AND i.status IN ('planned','confirmed','rescheduled') AND i.scheduled_at >= now()) AS next_interview";
@@ -376,6 +394,7 @@ pub struct CandidateRow {
     owner_name: Option<String>,
     last_contact: Option<DateTime<Utc>>,
     next_task: Option<DateTime<Utc>>,
+    called_before: bool,
     vacancy_title: Option<String>,
     app_id: Option<i64>,
     med: serde_json::Value,
@@ -416,7 +435,7 @@ const IV_FILTERS: &[(&str, &str)] = &[
     ("none", "Собеседований не было"),
 ];
 const TASK_FILTERS: &[(&str, &str)] = &[("overdue", "Просрочены напоминания"), ("today", "Напоминания на сегодня"), ("none", "Нет следующего шага")];
-const HAS_FILTERS: &[(&str, &str)] = &[("phone", "Есть телефон"), ("email", "Есть email"), ("telegram", "Есть Telegram"), ("nophone", "Нет телефона")];
+const HAS_FILTERS: &[(&str, &str)] = &[("phone", "С телефоном"), ("email", "С email"), ("telegram", "С Telegram"), ("nophone", "Без телефона")];
 const CONSENT_FILTERS: &[(&str, &str)] = &[("none", "Согласия нет"), ("requested", "Согласие запрошено"), ("given", "Согласие получено")];
 const GRP_FILTERS: &[(&str, &str)] = &[("work", "В работе"), ("final", "Финальные"), ("reserve", "Резерв"), ("reject", "Отказ")];
 
@@ -480,9 +499,11 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
     // чипы активных фильтров: клик убирает фильтр
     let mut chips: Vec<serde_json::Value> = Vec::new();
     {
+        const TOOLBAR: &[&str] = &["q", "vacancy", "spec", "has", "view"];
         let mut add = |label: String, keys: &[&str]| {
             let over: Vec<(&str, &str)> = keys.iter().map(|k| (*k, "")).chain([("page", "")]).collect();
-            chips.push(serde_json::json!({ "label": label, "href": format!("/candidates?{}", f.qs_with(&over)) }));
+            let panel = !keys.iter().any(|k| TOOLBAR.contains(k));
+            chips.push(serde_json::json!({ "label": label, "href": format!("/candidates?{}", f.qs_with(&over)), "keys": keys.join(","), "panel": panel }));
         };
         if !f.q.trim().is_empty() { add(format!("Поиск: {}", f.q.trim()), &["q"]); }
         if let Some(v) = f.vacancy { add(format!("Вакансия: {}", vacancies.iter().find(|x| x.id == v).map(|x| x.title.clone()).unwrap_or_default()), &["vacancy"]); }
@@ -545,7 +566,7 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         cq.push(" AND (c.status_id IS NULL OR s.funnel_id = ").push_bind(board_funnel).push(") GROUP BY c.status_id");
         let counts: Vec<(Option<i64>, i64)> = cq.build_query_as().fetch_all(&s.db).await?;
         let total_of = |id: Option<i64>| counts.iter().find(|(k, _)| *k == id).map(|(_, n)| *n).unwrap_or(0);
-        let mut cols = vec![BoardCol { id: None, name: "Новые".into(), color: "emerald".into(), grp: "work".into(), total: total_of(None), cards: Vec::new() }];
+        let mut cols = vec![BoardCol { id: None, name: "Без этапа".into(), color: "slate".into(), grp: "work".into(), total: total_of(None), cards: Vec::new() }];
         for st in statuses.iter().filter(|x| x.funnel_id == board_funnel) {
             cols.push(BoardCol { id: Some(st.id), name: st.name.clone(), color: st.color.clone(), grp: st.grp.clone(), total: total_of(Some(st.id)), cards: Vec::new() });
         }
@@ -559,19 +580,18 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         Vec::new()
     };
 
-    // вкладки-статусы со счётчиками (глобальные, не зависят от других фильтров)
-    let (n_all, n_new, n_none): (i64, i64, i64) = sqlx::query_as(
-        "SELECT count(*), count(*) FILTER (WHERE status_id IS NULL AND NOT viewed), \
-         count(*) FILTER (WHERE status_id IS NULL AND viewed) FROM candidates WHERE NOT archived",
-    )
-    .fetch_one(&s.db)
-    .await?;
-    let tabs: Vec<Tab> = sqlx::query_as(
-        "SELECT s.name, min(s.color) AS color, min(s.grp) AS grp, count(c.id) AS n FROM candidates c \
-         JOIN statuses s ON s.id = c.status_id WHERE NOT c.archived GROUP BY s.name ORDER BY min(s.sort), s.name",
-    )
-    .fetch_all(&s.db)
-    .await?;
+    // вкладки-этапы со счётчиками — с учётом остальных фильтров (кроме самого этапа)
+    let mut tf = f.clone();
+    tf.st = String::new();
+    let mut nq = QueryBuilder::<Postgres>::new("SELECT count(*), count(*) FILTER (WHERE c.status_id IS NULL AND NOT c.viewed), count(*) FILTER (WHERE c.status_id IS NULL AND c.viewed)");
+    nq.push(FROM_CANDS);
+    push_filters(&mut nq, &tf);
+    let (n_all, n_new, n_none): (i64, i64, i64) = nq.build_query_as().fetch_one(&s.db).await?;
+    let mut tq = QueryBuilder::<Postgres>::new("SELECT s.name, min(s.color) AS color, min(s.grp) AS grp, count(c.id) AS n");
+    tq.push(FROM_CANDS);
+    push_filters(&mut tq, &tf);
+    tq.push(" AND c.status_id IS NOT NULL GROUP BY s.name ORDER BY min(s.sort), s.name");
+    let tabs: Vec<Tab> = tq.build_query_as().fetch_all(&s.db).await?;
     let tab_href = |st: &str| format!("/candidates?{}", f.qs_with(&[("st", st), ("page", "")]));
     let tab_links: HashMap<String, String> =
         tabs.iter().map(|t| (t.name.clone(), tab_href(&t.name))).collect();
@@ -582,6 +602,7 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         user, nav => "candidates", rows, total, page, pages, f, sorts, qs_base, export_url, htmx,
         statuses, dfunnel, vacancies, reasons, tabs, tab_links, n_all, n_new, n_none,
         href_all, href_new, href_none, board, columns, board_total, board_funnel, per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active,
+        current_qs => f.qs_with(&[("page", "")]), list_base => f.qs_with(&[("mode", ""), ("st", ""), ("page", "")]),
     };
     if htmx {
         return render(&s, if board { "candidates/_board.html" } else { "candidates/_table.html" }, ctx);
@@ -597,7 +618,7 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
             user, nav => "candidates", rows, total, page, pages, f, sorts, qs_base, export_url, htmx,
             statuses, dfunnel, vacancies, reasons, tabs, tab_links, n_all, n_new, n_none,
             href_all, href_new, href_none, sources, cities, tags, specs, owners, board, columns, board_total, board_funnel,
-            per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active, list_href, board_href, current_qs, views, funnels,
+            per_col => BOARD_PER_COL, chips, funnel_links, scenarios_active, list_base => f.qs_with(&[("mode", ""), ("st", ""), ("page", "")]), list_href, board_href, current_qs, views, funnels,
             iv_filters => IV_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
             task_filters => TASK_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),
             has_filters => HAS_FILTERS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect::<Vec<_>>(),

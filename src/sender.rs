@@ -92,10 +92,10 @@ async fn call(c: &Chan, method: &str, body: Option<Value>) -> Result<Value, Stri
     let text = r.text().await.unwrap_or_default();
     if !status.is_success() {
         let hint = match status.as_u16() {
-            401 | 403 => "ключ или идентификатор инстанса не приняты",
-            429 => "слишком много запросов, повторите позже",
-            466 => "исчерпан лимит тарифа Green API",
-            _ => "ошибка Green API",
+            401 | 403 => "канал WhatsApp не принял ключ. Проверьте idInstance и токен в Настройках → Каналы отправки",
+            429 => "Green API просит подождать — повторите через минуту",
+            466 => "закончился лимит тарифа Green API — продлите тариф в кабинете Green API",
+            _ => "сбой на стороне Green API — повторите позже",
         };
         return Err(format!("{hint} (HTTP {})", status.as_u16()));
     }
@@ -308,7 +308,7 @@ pub async fn send(State(s): State<S>, user: User, Form(f): Form<SendForm>) -> Re
     match wa_exists(&s.db, &ch, cid, &digits).await {
         Ok(true) => {}
         Ok(false) => return bad("На этом номере нет WhatsApp — сообщение не отправлено"),
-        Err(e) => return bad(&e),
+        Err(e) => return bad(&format!("Не отправлено: {e}.")),
     }
     sqlx::query("UPDATE send_channels SET last_sent_at = now() WHERE id = $1").bind(ch.id).execute(&s.db).await?;
     let res = call(&ch, "sendMessage", Some(serde_json::json!({ "chatId": format!("{digits}@c.us"), "message": text }))).await;
@@ -335,7 +335,7 @@ pub async fn send(State(s): State<S>, user: User, Form(f): Form<SendForm>) -> Re
                 .bind(&e)
                 .execute(&s.db)
                 .await;
-            bad(&format!("Не отправлено: {e}"))
+            bad(&format!("Не отправлено: {e}."))
         }
     }
 }

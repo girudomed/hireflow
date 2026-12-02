@@ -91,6 +91,7 @@ pub fn build_env() -> Environment<'static> {
         "_transition.html",
         "interviews/_card.html",
         "candidates/_board.html",
+        "candidates/_chips.html",
         "inbox/index.html",
         "inbox/_list.html",
         "inbox/_thread.html",
@@ -177,6 +178,40 @@ pub fn build_env() -> Environment<'static> {
             -1 => "завтра".into(),
             _ => format!("через {} дн.", -days),
         }
+    });
+    // список чатов: сегодня — время, вчера — «вчера», в этом году — «16 сен», иначе дата
+    env.add_filter("when_short", |v: Option<String>| -> String {
+        let Some(d) = v.as_deref().and_then(parse_dt) else { return String::new() };
+        let today = Utc::now().with_timezone(&tz()).date_naive();
+        let days = (today - d.date_naive()).num_days();
+        const M: [&str; 12] = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+        use chrono::Datelike;
+        match days {
+            0 => d.format("%H:%M").to_string(),
+            1 => "вчера".into(),
+            _ if d.year() == today.year() => format!("{} {}", d.day(), M[d.month0() as usize]),
+            _ => d.format("%d.%m.%Y").to_string(),
+        }
+    });
+    // разделитель дней в переписке: «Сегодня», «Вчера», «16 сентября», для прошлых лет — с годом
+    env.add_filter("day_label", |v: Option<String>| -> String {
+        let Some(d) = v.as_deref().and_then(parse_dt) else { return String::new() };
+        let today = Utc::now().with_timezone(&tz()).date_naive();
+        let days = (today - d.date_naive()).num_days();
+        const M: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+        use chrono::Datelike;
+        match days {
+            0 => "Сегодня".into(),
+            1 => "Вчера".into(),
+            _ if d.year() == today.year() => format!("{} {}", d.day(), M[d.month0() as usize]),
+            _ => format!("{} {} {}", d.day(), M[d.month0() as usize], d.year()),
+        }
+    });
+    // tel:-ссылка без пробелов и дефисов
+    env.add_filter("tel", |v: Option<String>| -> String {
+        let d: String = v.unwrap_or_default().chars().filter(|c| c.is_ascii_digit()).collect();
+        let d = if d.len() == 11 && d.starts_with('8') { format!("7{}", &d[1..]) } else if d.len() == 10 { format!("7{d}") } else { d };
+        if d.is_empty() { String::new() } else { format!("+{d}") }
     });
     env.add_filter("overdue", |v: Option<String>| -> bool {
         v.as_deref().and_then(parse_dt).map(|d| d < Utc::now()).unwrap_or(false)

@@ -83,7 +83,7 @@ async fn load_list(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ListRow
     let mut sql = String::from(
         "SELECT c.id AS candidate_id, c.full_name, c.phone, (COALESCE(c.phone, '') <> '' OR COALESCE(c.telegram, '') <> '' OR COALESCE(c.email, '') <> '') AS has_contact, \
            st.name AS status_name, st.color AS status_color, \
-           COALESCE(array_agg(DISTINCT ch.channel) FILTER (WHERE ch.id IS NOT NULL), '{}') AS channels, COALESCE(sum(ch.unanswered), 0)::bigint AS unanswered, max(ch.last_message_at) AS last_at, \
+           COALESCE(array_agg(DISTINCT ch.channel) FILTER (WHERE ch.id IS NOT NULL), '{}') AS channels, COALESCE(sum(ch.unanswered), 0)::bigint AS unanswered, GREATEST(max(ch.last_message_at), (SELECT max(h.created_at) FROM hf_messages h WHERE h.candidate_id = c.id AND h.status = 'sent')) AS last_at, \
            (SELECT m.body FROM v_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_text, \
            (SELECT m.direction FROM v_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_dir, \
            EXISTS (SELECT 1 FROM rx_dialogs d WHERE d.candidate_id = c.id AND d.needs_attention) AS attention \
@@ -91,8 +91,8 @@ async fn load_list(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ListRow
          WHERE NOT c.archived",
     );
     let mut binds: Vec<String> = Vec::new();
-    for w in q.q.split_whitespace().take(4) {
-        binds.push(format!("%{}%", like_escape(&w.to_lowercase())));
+    for w in crate::routes::candidates::search_words(&q.q).into_iter().take(4) {
+        binds.push(format!("%{}%", like_escape(&w)));
         sql.push_str(&format!(" AND c.search LIKE ${}", binds.len()));
     }
     if CHANNELS.iter().any(|(k, _)| *k == q.channel) {
@@ -112,7 +112,7 @@ async fn load_list(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ListRow
         _ if !searching => sql.push_str(" HAVING count(ch.id) > 0"),
         _ => {}
     }
-    sql.push_str(" ORDER BY COALESCE(sum(ch.unanswered), 0) > 0 DESC, max(ch.last_message_at) DESC NULLS LAST, c.full_name LIMIT 120");
+    sql.push_str(" ORDER BY COALESCE(sum(ch.unanswered), 0) > 0 DESC, GREATEST(max(ch.last_message_at), (SELECT max(h.created_at) FROM hf_messages h WHERE h.candidate_id = c.id AND h.status = 'sent')) DESC NULLS LAST, c.full_name LIMIT 120");
     let mut query = sqlx::query_as::<_, ListRow>(&sql);
     for b in &binds {
         query = query.bind(b);
@@ -209,18 +209,62 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     .fetch_all(db)
     .await?;
     let unanswered: i64 = chans.iter().map(|c| c.unanswered).sum();
-    // выбранный канал: из запроса, иначе самый свежий; «all» — все каналы вместе
+    let can_send = crate::sender::can_send(db, phone.as_deref()).await;
+    let digits = phone.as_deref().map(digits).unwrap_or_default();
+    let tg = telegram.clone().unwrap_or_default().replace('@', "");
+    // вкладки каналов: реальные чаты + «новый чат» в WhatsApp, если есть телефон, а чата там нет
+    // основной канал — где ждут ответа, иначе где была последняя переписка
+    let primary = chans.iter().find(|c| c.unanswered > 0).or_else(|| chans.first()).map(|c| c.channel.clone());
+    let mode_for = |k: &str| -> &'static str {
+        match k {
+            "whatsapp" if can_send => "api",
+            "whatsapp" if !digits.is_empty() => "wa_link",
+            "telegram" if !tg.is_empty() || !digits.is_empty() => "tg_link",
+            _ => "copy",
+        }
+    };
+    let mut tabs: Vec<minijinja::Value> = chans
+        .iter()
+        .map(|c| {
+            context! {
+                key => c.channel.clone(), label => CHANNELS.iter().find(|(k, _)| *k == c.channel).map(|(_, l)| *l).unwrap_or("Чат"),
+                unanswered => c.unanswered, primary => primary.as_deref() == Some(c.channel.as_str()), virtual_ => false, mode => mode_for(&c.channel),
+                last_at => c.last_at.map(|d| d.to_rfc3339()),
+            }
+        })
+        .collect();
+    let has_wa = chans.iter().any(|c| c.channel == "whatsapp");
+    if !has_wa && !digits.is_empty() {
+        tabs.push(context! { key => "whatsapp", label => "WhatsApp", unanswered => 0, primary => chans.is_empty(), virtual_ => true, mode => mode_for("whatsapp"), last_at => None::<String> });
+    }
+    let valid = |k: &str| chans.iter().any(|c| c.channel == k) || (k == "whatsapp" && !digits.is_empty());
     let ch = if want == "all" && chans.len() > 1 {
         "all".to_string()
-    } else if chans.iter().any(|c| c.channel == want) {
+    } else if !want.is_empty() && valid(want) {
         want.to_string()
-    } else if chans.len() > 1 {
-        chans[0].channel.clone()
+    } else if let Some(p) = &primary {
+        p.clone()
+    } else if !digits.is_empty() {
+        "whatsapp".to_string()
     } else {
-        chans.first().map(|c| c.channel.clone()).unwrap_or_default()
+        String::new()
     };
+    // во вкладке «Все» ответ уходит в основной канал
+    let send_ch = if ch == "all" { primary.clone().unwrap_or_default() } else { ch.clone() };
+    let ch_mode = mode_for(&send_ch);
+    let med: serde_json::Value = sqlx::query_scalar("SELECT med FROM candidates WHERE id = $1").bind(cid).fetch_one(db).await?;
+    let (last_out, last_in, last_call): (Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT (SELECT max(sent_at) FROM v_messages WHERE candidate_id = $1 AND direction = 'outbound'), \
+                (SELECT max(sent_at) FROM v_messages WHERE candidate_id = $1 AND direction = 'inbound'), \
+                GREATEST((SELECT max(started_at) FROM rx_calls WHERE candidate_id = $1), (SELECT max(occurred_at) FROM activities WHERE candidate_id = $1 AND kind = 'call'))",
+    )
+    .bind(cid)
+    .fetch_one(db)
+    .await?;
+    let next_task: Option<(i64, String, DateTime<Utc>, String)> =
+        sqlx::query_as("SELECT id, title, due_at, kind FROM tasks WHERE candidate_id = $1 AND NOT done AND due_at IS NOT NULL ORDER BY due_at LIMIT 1").bind(cid).fetch_optional(db).await?;
     // переписка из Retynex + отправленное из HireFlow (дубль, который потом придёт из Retynex, отбрасывается по тексту и времени)
-    let messages: Vec<MsgRow> = if chans.is_empty() {
+    let messages: Vec<MsgRow> = if ch.is_empty() {
         Vec::new()
     } else {
         sqlx::query_as(
@@ -238,7 +282,6 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
         .fetch_all(db)
         .await?
     };
-    let can_send = crate::sender::can_send(db, phone.as_deref()).await;
     let wa_known = crate::sender::wa_known(db, cid).await;
     let dialogs: Vec<DialogRow> = sqlx::query_as(&format!("SELECT {DIALOG_COLS} FROM rx_dialogs WHERE candidate_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 3")).bind(cid).fetch_all(db).await?;
     let tasks = crate::routes::candidates::load_tasks(db, cid).await?;
@@ -270,10 +313,11 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
         .map(|c| context! { key => c.channel.clone(), label => CHANNELS.iter().find(|(k, _)| *k == c.channel).map(|(_, l)| *l).unwrap_or("Чат"), chats => c.chats, unanswered => c.unanswered })
         .collect();
     let verified: Vec<String> = chans.iter().map(|c| c.channel.clone()).collect();
-    let digits = phone.as_deref().map(digits).unwrap_or_default();
     Ok(Some(context! {
-        user => user, cid, name, phone, digits, telegram => telegram.unwrap_or_default().replace('@', ""), email, job_title, city, owner_name,
-        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), can_send, wa_known, unanswered, messages, dialogs, tasks, timeline,
+        user => user, cid, name, phone, digits, telegram => tg, email, job_title, city, owner_name, med,
+        channels => channels_ru, tabs, verified, ch, ch_mode, send_ch, has_chat => !chans.is_empty(), can_send, wa_known, unanswered,
+        last_out => last_out.map(|d| d.to_rfc3339()), last_in => last_in.map(|d| d.to_rfc3339()), last_call => last_call.map(|d| d.to_rfc3339()),
+        next_task => next_task.map(|t| context! { id => t.0, title => t.1, due => t.2.to_rfc3339(), kind => t.3 }), messages, dialogs, tasks, timeline,
         next_iv => next_iv.map(|x| context! { at => x.0.to_rfc3339(), status => x.1 }), app => app.map(|a| context! { id => a.0, title => a.1 }), funnel_id, status_id,
         calls_n, talked_n, status_name, statuses, templates, scenarios_active,
     }))

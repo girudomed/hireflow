@@ -1,3 +1,4 @@
+{% from "_macros.html" import icon %}
 {# Карточка собеседования: цвет по статусу, детали, история переносов, кнопки действий с диалогами. Переменные: i, show_cand #}
 {% set tone = {
   "planned": "border-slate-200 bg-surface",
@@ -21,7 +22,7 @@
       {% if i.interviewer_name %}<div class="text-xs text-slate-400">Проводит: {{ i.interviewer_name }}</div>{% endif %}
       {% if i.comment %}<div class="mt-1 text-xs text-slate-600">{{ i.comment }}</div>{% endif %}
     </div>
-    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ i.status|badge_cls }}">{% if i.status == "done" %}✓ {% elif i.status == "confirmed" %}● {% endif %}{{ i.status|iv_ru }}</span>
+    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ i.status|badge_cls }}">{% if i.status == "done" %}{{ icon("check", "ic-sm") }}{% elif i.status == "confirmed" %}{{ icon("circle-check", "ic-sm") }}{% endif %}{{ i.status|iv_ru }}</span>
   </div>
 
   {# детали итога / причины #}

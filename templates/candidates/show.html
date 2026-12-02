@@ -165,7 +165,7 @@
         <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Звонки</h2><a class="text-xs text-brand-600 hover:underline" href="/inbox?cand={{ c.id }}">открыть в мессенджере →</a></div>
         <ul class="divide-y divide-slate-100 text-sm">
           {% for r in rx_calls %}
-          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><span class="text-slate-500">{{ "↗" if r.direction == "outbound" else "↙" }}</span><span class="num whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m.%Y %H:%M") }}</span>
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><span class="text-slate-500">{{ icon("arrow-up-right" if r.direction == "outbound" else "arrow-down-left", "ic-sm") }}</span><span class="num whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m.%Y %H:%M") }}</span>
             <span class="rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset {{ 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' if r.outcome == 'talked' else 'bg-slate-100 text-slate-600 ring-slate-500/20' }}">{{ out_ru[r.outcome] or r.outcome }}</span>
             {% if r.duration_sec %}<span class="num text-xs text-slate-500">{{ r.duration_sec // 60 }}:{{ "%02d"|format(r.duration_sec % 60) }}</span>{% endif %}
             {% if r.operator %}<span class="text-xs text-slate-500">{{ r.operator }}</span>{% endif %}{% if r.booked %}<span class="chip !bg-emerald-50 !text-emerald-700">записан</span>{% endif %}

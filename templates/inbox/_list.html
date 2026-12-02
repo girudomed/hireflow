@@ -1,34 +1,40 @@
 {% from "_macros.html" import avatar, icon %}
 {% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "amocrm": "amoCRM", "bitrix": "Битрикс", "unknown": "Чат"} %}
-{% set ch_cls = {"whatsapp": "bg-emerald-100 text-emerald-800", "telegram": "bg-sky-100 text-sky-800", "max": "bg-violet-100 text-violet-800", "vk": "bg-blue-100 text-blue-800", "avito": "bg-lime-100 text-lime-800"} %}
-<ul class="divide-y divide-slate-100">
+<ul>
   {% for c in chats %}
   <li>
-    <a href="/inbox?cand={{ c.candidate_id }}" hx-get="/inbox/c/{{ c.candidate_id }}" hx-target="#thread" hx-push-url="/inbox?cand={{ c.candidate_id }}"
-       class="flex gap-3 px-3 py-2.5 hover:bg-slate-50 {{ 'bg-brand-50/60' if selected == c.candidate_id else '' }}">
-      {{ avatar(c.full_name, "h-9 w-9 text-xs") }}
+    <a href="/inbox?cand={{ c.candidate_id }}" hx-get="/inbox/c/{{ c.candidate_id }}" hx-target="#thread" hx-push-url="/inbox?cand={{ c.candidate_id }}" data-open-chat
+       class="wa-item {{ 'on' if selected == c.candidate_id else '' }}" aria-current="{{ 'true' if selected == c.candidate_id else 'false' }}">
+      {{ avatar(c.full_name, "h-12 w-12 text-sm") }}
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline justify-between gap-2">
-          <span class="truncate text-sm font-medium {{ 'text-slate-900' if c.unanswered else 'text-slate-700' }}">{{ c.full_name }}</span>
-          <span class="shrink-0 text-[11px] text-slate-400">{{ c.last_at|ago if c.last_at else "" }}</span>
+          <span class="ttl truncate {{ 'font-semibold' if c.unanswered else 'font-medium' }}">{{ c.full_name }}</span>
+          <span class="when shrink-0 {{ 'new' if c.unanswered else '' }}">{{ c.last_at|when_short }}</span>
         </div>
-        {% if c.channels %}
-        <div class="flex items-center gap-1.5">
-          <span class="truncate text-xs {{ 'font-medium text-slate-700' if c.unanswered else 'text-slate-500' }}">{% if c.last_dir == "outbound" %}Вы: {% endif %}{{ c.last_text or "—" }}</span>
-          {% if c.unanswered %}<span class="num ml-auto shrink-0 rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold text-white" title="Сообщений без ответа">{{ c.unanswered }}</span>{% endif %}
+        <div class="mt-0.5 flex items-center gap-1.5">
+          {% if c.channels %}
+          <span class="sub flex min-w-0 flex-1 items-center gap-1">{% if c.last_dir == "outbound" %}{{ icon("check-check", "ic-sm") }}{% endif %}<span class="truncate">{{ c.last_text or "Вложение" }}</span></span>
+          {% if c.unanswered %}<span class="badge num" title="Ждут ответа" aria-label="Ждут ответа: {{ c.unanswered }}">{{ c.unanswered }}</span>{% endif %}
+          {% else %}
+          <span class="sub flex-1 truncate">{{ c.phone or "телефона нет" }}</span>
+          {% endif %}
         </div>
-        {% else %}
-        <div class="truncate text-xs text-slate-400">{{ c.phone or "нет телефона" }}</div>
-        {% endif %}
-        <div class="mt-1 flex flex-wrap items-center gap-1">
-          {% for k in c.channels %}<span class="rounded px-1.5 py-0.5 text-[10px] font-medium {{ ch_cls[k] or 'bg-slate-100 text-slate-600' }}">{{ ch_ru[k] or k }}</span>{% else %}<span class="rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">нет чата</span>{% endfor %}
-          {% if c.status_name %}<span class="sbadge c-{{ c.status_color }} !text-[10px]">{{ c.status_name }}</span>{% endif %}
-          {% if c.attention %}<span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">важно</span>{% endif %}
+        <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]" style="color:rgb(var(--wa-meta))">
+          {% if c.channels %}<span>{{ c.channels|map("lower")|join(" · ")|replace("whatsapp", "WhatsApp")|replace("telegram", "Telegram")|replace("max", "MAX") }}</span>{% else %}<span class="inline-flex items-center gap-1">{{ icon("message-square-plus", "ic-sm") }} чата нет</span>{% endif %}
+          {% if c.status_name %}<span class="sbadge c-{{ c.status_color }} !py-0 !text-[10px]">{{ c.status_name }}</span>{% endif %}
+          {% if c.attention %}<span class="font-medium text-amber-600">важно</span>{% endif %}
         </div>
       </div>
     </a>
   </li>
   {% else %}
-  <li class="px-4 py-12 text-center text-sm text-slate-400">Никого не найдено.{% if q.f != "nochat" and not q.q %}<br>Введите имя или телефон — найдём и тех, с кем ещё не переписывались.{% endif %}</li>
+  <li class="px-6 py-14 text-center text-sm" style="color:rgb(var(--wa-meta))">
+    {% if q.q %}Никого не нашли по «{{ q.q }}». Проверьте имя или номер.
+    {% elif q.f == "nochat" %}У всех соискателей с контактами уже есть чат.
+    {% elif q.f == "unanswered" %}Все ответили — ждущих ответа нет.
+    {% elif q.f == "mine" %}На вас пока не назначены соискатели с чатами.
+    {% elif q.f == "attention" %}Важных диалогов нет.
+    {% else %}Чатов пока нет.<br>Найдите соискателя поиском — и напишите первым.{% endif %}
+  </li>
   {% endfor %}
 </ul>

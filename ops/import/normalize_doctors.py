@@ -54,6 +54,10 @@ def read_sheet(ws):
         for i, f in cmap.items():
             if i < len(r) and r[i] not in (None, ""):
                 rec[f] = r[i]
+        nm = str(rec.get("name", ""))
+        if re.search(r"\d{6}", nm):
+            rec["name_phones"] = " / ".join(re.findall(r"\+?\d[\d\s\-\(\)]{9,}\d", nm))
+            rec["name"] = re.split(r"\s+-\s+|\s*📱|\s*Телефон", nm)[0].strip(" -,")
         out.append(rec)
     return out
 
@@ -70,6 +74,7 @@ for name in PRIORITY:
 
 # ── склейка ──
 by_key, by_name = {}, collections.defaultdict(list)
+recs = [r for r in recs if profile_id(r.get("link") or r.get("rel"))] + [r for r in recs if not profile_id(r.get("link") or r.get("rel"))]
 for r in recs:
     rel = r.get("link") or r.get("rel")
     pid = profile_id(rel)
@@ -175,8 +180,11 @@ for key, rs in by_key.items():
     for s in specs_raw:
         for t in re.split(r"[,]| и ", str(s or "")):
             t = re.sub(r"\s+", " ", t.strip())
-            if t and t.lower() not in ("специализация", "специальность") and t.lower() not in [x.lower() for x in specs]:
-                specs.append(t[0].upper() + t[1:])
+            fix = {"имплантолог": "Стоматолог-имплантолог", "больше ортопед": "Стоматолог-ортопед", "хирург": "Стоматолог-хирург",
+                   "стоматолог ортопед": "Стоматолог-ортопед", "ортопед": "Стоматолог-ортопед", "стоматолог ортопед хирург": "Стоматолог-ортопед|Стоматолог-хирург"}
+            for t in fix.get(t.lower(), t).split("|") if t else []:
+                if t.lower() not in ("специализация", "специальность") and t.lower() not in [x.lower() for x in specs]:
+                    specs.append(t[0].upper() + t[1:])
     years = next((parse_exp(r.get("exp")) for r in rs if parse_exp(r.get("exp")) is not None), None)
     cats = set()
     for r in rs:
@@ -195,7 +203,7 @@ for key, rs in by_key.items():
     # все номера врача из всех его строк и листов: первый — основной, остальные — дополнительные
     all_phones = []
     for r in rs:
-        pr, ex = parse_phone(r.get("phone"))
+        pr, ex = parse_phone(" / ".join(str(x) for x in (r.get("phone"), r.get("name_phones")) if x))
         for x in ([pr] if pr else []) + ex:
             if x not in all_phones:
                 all_phones.append(x)

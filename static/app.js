@@ -465,28 +465,210 @@ document.addEventListener('submit', async (e) => {
 // ═════════ мессенджер: прокрутка к последнему сообщению ═════════
 function scrollMsgs() { const m = document.getElementById('msgs'); if (m) m.scrollTop = m.scrollHeight; }
 document.addEventListener('DOMContentLoaded', scrollMsgs);
-document.body.addEventListener('htmx:afterSwap', (e) => { if (e.target.id === 'thread' || e.target.id === 'msgs') scrollMsgs(); });
+let msgsKeep = null;
+document.body.addEventListener('htmx:beforeSwap', (e) => {
+  const m = e.target;
+  if (m.id !== 'msgs') return;
+  msgsKeep = { bottom: m.scrollHeight - m.scrollTop - m.clientHeight < 80, top: m.scrollTop };
+});
+document.body.addEventListener('htmx:afterSwap', (e) => {
+  if (e.target.id === 'thread') { scrollMsgs(); return; }
+  if (e.target.id === 'msgs') {
+    if (!msgsKeep || msgsKeep.bottom) scrollMsgs(); else e.target.scrollTop = msgsKeep.top;
+    msgsKeep = null;
+  }
+});
 
 // select с data-autosubmit отправляет свою форму сразу (без inline-скриптов из-за CSP)
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-autosubmit]'); if (el && el.form) el.form.submit(); });
 
-// ═════════ мессенджер: настоящая отправка из HireFlow (WhatsApp через Green API) ═════════
-document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-hf-send]');
-  if (!b) return;
-  const box = b.closest('[data-composer]');
-  const ta = document.getElementById('msg-body');
+// ═════════ мессенджер: композер как в обычном мессенджере ═════════
+// Enter — отправить, Shift+Enter — новая строка. Канал отправки = открытая вкладка (data-mode):
+// api — отправка из HireFlow (WhatsApp через Green API); wa_link / tg_link — откроется приложение с текстом; copy — текст копируется.
+function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 144) + 'px'; }
+document.addEventListener('input', (e) => { if (e.target.matches('[data-compose] textarea')) autosize(e.target); });
+document.addEventListener('keydown', (e) => {
+  const ta = e.target.closest('[data-compose] textarea');
+  if (!ta || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  ta.form.requestSubmit();
+});
+
+function logContact(cid, label, text) {
+  fetch(`/candidates/${cid}/activities`, { method: 'POST', body: new URLSearchParams({ kind: 'chat', body: `Сообщение (${label}): ${text}` }) }).catch(() => {});
+}
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-compose]');
+  if (!f) return;
+  e.preventDefault();
+  const ta = f.querySelector('textarea');
   const text = ta.value.trim();
-  if (!text) return toast('Введите текст сообщения', true);
-  b.disabled = true;
+  if (!text) { ta.focus(); return; }
+  const { cid, mode, phone, tg } = f.dataset;
+  const btn = f.querySelector('.wa-send');
+  if (mode === 'api') {
+    btn.disabled = true;
+    try {
+      const r = await fetch('/inbox/send', { method: 'POST', body: new URLSearchParams({ cid, text }) });
+      if (r.status === 422) { showSendError(await r.text()); return; }
+      if (!r.ok) throw new Error('send');
+      ta.value = ''; autosize(ta);
+      if (window.htmx) {
+        htmx.ajax('GET', `/inbox/c/${cid}?ch=whatsapp`, { target: '#thread', swap: 'innerHTML' });
+        refreshChatList();
+      }
+    } catch (_) { showSendError('Не отправлено: нет связи с сервером. Текст сохранён — повторите отправку.'); }
+    finally { btn.disabled = false; }
+    return;
+  }
+  await copyText(text);
+  if (mode === 'wa_link' && phone) {
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    logContact(cid, 'WhatsApp', text);
+  } else if (mode === 'tg_link') {
+    window.open(tg ? `https://t.me/${tg}` : `https://t.me/+${phone}`, '_blank', 'noopener');
+    toast('Текст скопирован — вставьте его в чат Telegram');
+    logContact(cid, 'Telegram', text);
+  } else {
+    toast('Текст скопирован — вставьте его в чат');
+    logContact(cid, f.dataset.ch || 'чат', text);
+  }
+  ta.value = ''; autosize(ta);
+});
+
+// шаблон → в поле ввода
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-tpl]');
+  if (!b) return;
+  const f = document.querySelector('form[data-compose]');
+  if (!f) return;
+  b.closest('details')?.removeAttribute('open');
   try {
-    const r = await fetch('/inbox/send', { method: 'POST', body: new URLSearchParams({ cid: b.dataset.cid, text }) });
-    if (r.status === 422) { toast(await r.text(), true); return; }
-    if (!r.ok) throw new Error('send');
-    ta.value = '';
-    toast('Отправлено в WhatsApp');
-    const ch = document.querySelector('#thread [data-ch]')?.dataset.ch || 'whatsapp';
-    if (window.htmx) htmx.ajax('GET', `/inbox/c/${b.dataset.cid}?ch=whatsapp`, { target: '#thread', swap: 'innerHTML' });
-  } catch (_) { toast('Не удалось отправить. Проверьте связь и повторите.', true); }
-  finally { b.disabled = false; }
+    const r = await fetch(`/candidates/${f.dataset.cid}/message?tpl=${encodeURIComponent(b.dataset.tpl)}`);
+    if (r.ok) { const ta = f.querySelector('textarea'); ta.value = await r.text(); autosize(ta); ta.focus(); }
+  } catch (_) { toast('Не удалось подставить шаблон', true); }
+});
+
+// панели: список ↔ чат на телефоне, карточка соискателя справа
+document.addEventListener('click', (e) => {
+  const wa = document.getElementById('wa');
+  if (!wa) return;
+  if (e.target.closest('[data-open-chat]')) wa.dataset.view = 'chat';
+  if (e.target.closest('[data-wa-back]')) wa.dataset.view = 'list';
+  if (e.target.closest('[data-wa-card]')) document.getElementById('wa-card')?.classList.toggle('open');
+  const cp = e.target.closest('[data-copy-text]');
+  if (cp) { copyText(cp.dataset.copyText).then(() => toast('Скопировано')); cp.closest('details')?.removeAttribute('open'); }
+});
+// выделить открытый чат в списке
+document.body.addEventListener('htmx:afterSwap', (e) => {
+  if (e.target.id !== 'thread') return;
+  const m = location.search.match(/cand=(\d+)/);
+  document.querySelectorAll('#chat-list .wa-item').forEach((a) => {
+    const on = m && a.getAttribute('href').includes('cand=' + m[1]);
+    a.classList.toggle('on', !!on);
+    a.setAttribute('aria-current', on ? 'true' : 'false');
+  });
+  document.querySelector('form[data-compose] textarea')?.focus({ preventScroll: true });
+});
+
+// фильтр истории в карточке
+document.addEventListener('change', (e) => {
+  const r = e.target.closest('[data-hist-filter] input');
+  if (!r) return;
+  const box = r.closest('section').querySelector('[data-hist]');
+  box?.querySelectorAll('[data-k]').forEach((el) => { el.hidden = !!r.value && el.dataset.k !== r.value; });
+});
+
+// фильтры соискателей: пустые параметры не тащим в адрес и запрос
+document.body.addEventListener('htmx:configRequest', (e) => {
+  if (!e.detail.elt.closest || !e.detail.elt.closest('#filters')) return;
+  const p = e.detail.parameters;
+  if (p instanceof FormData) { [...p.keys()].forEach((k) => { if (p.getAll(k).every((v) => v === '')) p.delete(k); }); }
+  else if (p) { Object.keys(p).forEach((k) => { if (p[k] === '' || p[k] == null) delete p[k]; }); }
+});
+
+// ═════════ список соискателей: одно состояние фильтров в форме #filters ═════════
+function filtersForm() { return document.getElementById('filters'); }
+function submitFilters() { const f = filtersForm(); if (f && window.htmx) htmx.trigger(f, 'submit'); }
+document.addEventListener('click', (e) => {
+  const f = filtersForm();
+  if (!f) return;
+  // вкладки этапов пишут st в форму — остальные фильтры сохраняются
+  const tab = e.target.closest('[data-set-st]');
+  if (tab) { e.preventDefault(); f.elements.st.value = tab.dataset.setSt; submitFilters(); return; }
+  // чип убирает свой фильтр из полей формы
+  const chip = e.target.closest('[data-clear]');
+  if (chip) {
+    chip.dataset.clear.split(',').forEach((k) => {
+      const els = f.querySelectorAll(`[name="${k}"]`);
+      els.forEach((el) => {
+        if (el.type === 'radio') el.checked = el.value === '';
+        else if (el.type === 'checkbox') el.checked = false;
+        else el.value = '';
+      });
+    });
+    submitFilters();
+    return;
+  }
+  // «Ещё фильтры» раскрывает панель внутри формы
+  const adv = e.target.closest('[data-adv-toggle]');
+  if (adv) {
+    const p = document.getElementById('adv');
+    p.hidden = !p.hidden;
+    adv.setAttribute('aria-expanded', String(!p.hidden));
+    if (!p.hidden) p.querySelector('select, input')?.focus();
+  }
+});
+
+// Esc закрывает открытые меню, панель фильтров и карточку соискателя в мессенджере
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  document.querySelectorAll('details[open]').forEach((d) => d.removeAttribute('open'));
+  document.getElementById('wa-card')?.classList.remove('open');
+});
+
+function showSendError(msg) {
+  const h = document.getElementById('wa-hint');
+  if (!h) { toast(msg, true); return; }
+  if (!h.dataset.orig) h.dataset.orig = h.innerHTML;
+  h.classList.add('err');
+  h.textContent = msg;
+  h.setAttribute('role', 'alert');
+}
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('[data-compose] textarea')) return;
+  const h = document.getElementById('wa-hint');
+  if (h && h.dataset.orig) { h.innerHTML = h.dataset.orig; delete h.dataset.orig; h.classList.remove('err'); h.removeAttribute('role'); }
+});
+function refreshChatList() {
+  const form = document.querySelector('.wa-list form');
+  if (!form || !window.htmx) return;
+  const qs = new URLSearchParams(new FormData(form));
+  const m = location.search.match(/cand=(\d+)/);
+  if (m) qs.set('cand', m[1]);
+  htmx.ajax('GET', '/inbox/list?' + qs.toString(), { target: '#chat-list', swap: 'innerHTML' });
+}
+function revealActiveChat() { document.querySelector('#chat-list .wa-item.on')?.scrollIntoView({ block: 'nearest' }); }
+document.addEventListener('DOMContentLoaded', revealActiveChat);
+
+// «назад» на телефоне — через историю браузера; системная кнопка «назад» тоже возвращает к списку
+function syncWaView() { const wa = document.getElementById('wa'); if (wa) wa.dataset.view = /[?&]cand=/.test(location.search) ? 'chat' : 'list'; }
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-wa-back]')) return;
+  e.stopImmediatePropagation();
+  history.pushState(null, '', '/inbox');
+  syncWaView();
+}, true);
+window.addEventListener('popstate', () => setTimeout(syncWaView, 0));
+document.body.addEventListener('htmx:historyRestore', syncWaView);
+
+// список чатов: стрелки ↑/↓ двигают фокус, Enter открывает чат
+document.addEventListener('keydown', (e) => {
+  const it = e.target.closest('#chat-list .wa-item');
+  if (!it || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('#chat-list .wa-item')];
+  const i = all.indexOf(it) + (e.key === 'ArrowDown' ? 1 : -1);
+  all[Math.max(0, Math.min(all.length - 1, i))]?.focus();
 });

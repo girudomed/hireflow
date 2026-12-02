@@ -23,88 +23,76 @@
 </div>
 
 <form id="filters" class="card mt-4 p-3"
-      hx-get="/candidates" hx-target="#results" hx-push-url="true" hx-trigger="input delay:300ms, change, submit">
-  <input type="hidden" name="st" value="{{ f.st }}"><input type="hidden" name="view" value="{{ f.view }}">
-  <input type="hidden" name="mode" value="{{ f.mode }}"><input type="hidden" name="funnel" value="{{ f.funnel or '' }}">
+      hx-get="/candidates" hx-target="#results" hx-push-url="true" hx-trigger="input delay:300ms from:input[name=q], change, submit" hx-swap="innerHTML show:window:top">
+  <input type="hidden" name="st" value="{{ f.st }}"><input type="hidden" name="mode" value="{{ f.mode }}"><input type="hidden" name="funnel" value="{{ f.funnel or '' }}">
   <div class="flex flex-wrap items-center gap-2">
     <div class="inline-flex rounded-lg border border-slate-200 p-0.5 text-sm" role="group" aria-label="Вид">
-      <a href="{{ list_href }}" class="rounded-md px-3 py-1 {{ 'bg-ink text-surface font-medium' if not board else 'text-slate-600 hover:bg-slate-100' }}">{{ icon("list", "ic-sm") }} Список</a>
-      <a href="{{ board_href }}" class="rounded-md px-3 py-1 {{ 'bg-ink text-surface font-medium' if board else 'text-slate-600 hover:bg-slate-100' }}">{{ icon("columns-3", "ic-sm") }} Канбан</a>
+      <a href="{{ list_href }}" class="inline-flex items-center gap-1 rounded-md px-3 py-1 {{ 'bg-ink text-surface font-medium' if not board else 'text-slate-600 hover:bg-slate-100' }}">{{ icon("list", "ic-sm") }} Список</a>
+      <a href="{{ board_href }}" class="inline-flex items-center gap-1 rounded-md px-3 py-1 {{ 'bg-ink text-surface font-medium' if board else 'text-slate-600 hover:bg-slate-100' }}">{{ icon("columns-3", "ic-sm") }} Канбан</a>
     </div>
-    <div class="relative min-w-[14rem] flex-1">
+    <div class="relative min-w-[12rem] flex-1">
       <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">{{ icon("search", "ic-sm") }}</span>
-      <input class="input !pl-9" type="search" name="q" value="{{ f.q }}" placeholder="Имя, телефон, email, должность, навык…" autocomplete="off" aria-label="Поиск">
+      <input class="input !pl-9" type="search" name="q" value="{{ f.q }}" placeholder="Имя или телефон (можно с 8)" autocomplete="off" aria-label="Поиск по имени, телефону, email">
     </div>
-    <select class="input !w-auto max-w-[14rem]" name="vacancy" aria-label="Вакансия">
-      <option value="">Вакансия: любая</option>
+    <select class="input !w-auto max-w-[12rem]" name="vacancy" aria-label="Вакансия">
+      <option value="">Все вакансии</option>
       {% for v in vacancies %}<option value="{{ v.id }}" {% if f.vacancy == v.id %}selected{% endif %}>{{ v.title }}</option>{% endfor %}
     </select>
-    <select class="input !w-auto" name="source" aria-label="Источник">
-      <option value="">Источник: любой</option>
-      {% for s in sources %}<option value="{{ s }}" {% if f.source == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    <select class="input !w-auto max-w-[12rem]" name="spec" aria-label="Специальность">
+      <option value="">Все специальности</option>
+      {% for sp in specs %}<option value="{{ sp }}" {% if f.spec == sp %}selected{% endif %}>{{ sp }}</option>{% endfor %}
     </select>
-    <details class="relative" {% if chips|length > 3 %}open{% endif %}>
-      <summary class="btn cursor-pointer">{{ icon("funnel", "ic-sm") }} Фильтры{% if chips %} <span class="num rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold text-white">{{ chips|length }}</span>{% endif %}</summary>
-      <div class="pop right-0 z-40 mt-1 w-[min(46rem,92vw)] p-4">
-        <div class="grid gap-3 sm:grid-cols-3">
-          <label class="block"><span class="label">Город</span><select class="input" name="city"><option value="">любой</option>{% for s in cities %}<option value="{{ s }}" {% if f.city == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Стаж</span><select class="input" name="exp"><option value="">любой</option>{% for e in experiences %}<option value="{{ e.key }}" {% if f.exp == e.key %}selected{% endif %}>{{ e.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Метка</span><select class="input" name="tag"><option value="">любая</option>{% for s in tags %}<option value="{{ s }}" {% if f.tag == s %}selected{% endif %}>#{{ s }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Ведёт</span><select class="input" name="owner"><option value="">любой</option>{% for u in owners %}<option value="{{ u.id }}" {% if f.owner == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Группа статуса</span><select class="input" name="grp"><option value="">любая</option>{% for g in grp_filters %}<option value="{{ g.key }}" {% if f.grp == g.key %}selected{% endif %}>{{ g.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Оценка от</span><select class="input" name="rating"><option value="">любая</option>{% for n in [1, 2, 3, 4, 5] %}<option value="{{ n }}" {% if f.rating == n %}selected{% endif %}>{{ n }}★ и выше</option>{% endfor %}</select></label>
-          <div class="block"><span class="label">Ожидания, ₽</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="sal_from" value="{{ f.sal_from or '' }}" placeholder="от" aria-label="Ожидания от"><input class="input min-w-0 !px-2" inputmode="numeric" name="sal_to" value="{{ f.sal_to or '' }}" placeholder="до" aria-label="Ожидания до"></div></div>
-          <div class="block"><span class="label">Возраст</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="age_from" value="{{ f.age_from or '' }}" placeholder="от" aria-label="Возраст от"><input class="input min-w-0 !px-2" inputmode="numeric" name="age_to" value="{{ f.age_to or '' }}" placeholder="до" aria-label="Возраст до"></div></div>
-          <div class="block"><span class="label">Добавлены</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" type="date" name="from" value="{{ f.from }}" aria-label="С"><input class="input min-w-0 !px-2" type="date" name="to" value="{{ f.to }}" aria-label="По"></div></div>
-          <label class="block"><span class="label">Молчит (нет контактов)</span><select class="input" name="silent"><option value="">неважно</option><option value="0" {% if f.silent == 0 %}selected{% endif %}>ни разу не общались</option>{% for n in [3, 7, 14, 30] %}<option value="{{ n }}" {% if f.silent == n %}selected{% endif %}>больше {{ n }} дн.</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Собеседование</span><select class="input" name="iv"><option value="">любое</option>{% for o in iv_filters %}<option value="{{ o.key }}" {% if f.iv == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Напоминания</span><select class="input" name="task"><option value="">любые</option>{% for o in task_filters %}<option value="{{ o.key }}" {% if f.task == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Контакты</span><select class="input" name="has"><option value="">любые</option>{% for o in has_filters %}<option value="{{ o.key }}" {% if f.has == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Согласие на ПДн</span><select class="input" name="consent"><option value="">любое</option>{% for o in consent_filters %}<option value="{{ o.key }}" {% if f.consent == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">Специальность врача</span><select class="input" name="spec"><option value="">любая</option>{% for sp in specs %}<option value="{{ sp }}" {% if f.spec == sp %}selected{% endif %}>{{ sp }}</option>{% endfor %}</select></label>
-          <div class="block"><span class="label">Стаж врача, лет</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="exp_min" value="{{ f.exp_min or '' }}" placeholder="от" aria-label="Стаж от"><input class="input min-w-0 !px-2" inputmode="numeric" name="exp_max" value="{{ f.exp_max or '' }}" placeholder="до" aria-label="Стаж до"></div></div>
-          <label class="block"><span class="label">Категория / степень</span><select class="input" name="mcat"><option value="">любая</option>{% for k in [["Высш", "Высшая категория"], ["1 категория", "1 категория"], ["2 категория", "2 категория"], ["к.м.н", "к.м.н."], ["д.м.н", "д.м.н."], ["Профессор", "Профессор"]] %}<option value="{{ k[0] }}" {% if f.mcat == k[0] %}selected{% endif %}>{{ k[1] }}</option>{% endfor %}</select></label>
-          <label class="block"><span class="label">График работы</span><select class="input" name="sched"><option value="">любой</option><option value="any" {% if f.sched == "any" %}selected{% endif %}>указан</option><option value="offered" {% if f.sched == "offered" %}selected{% endif %}>предложил(а) свой</option><option value="agreed" {% if f.sched == "agreed" %}selected{% endif %}>согласен(на)</option></select></label>
-          <label class="flex items-end gap-2 pb-2 text-sm text-slate-600"><input type="checkbox" name="archived" value="1" {% if f.archived == "1" %}checked{% endif %}> Показать архив</label>
-        </div>
-      </div>
-    </details>
+    <div class="inline-flex rounded-lg border border-slate-200 p-0.5 text-sm" role="radiogroup" aria-label="Контакты">
+      {% for o in [["", "Все"], ["phone", "С телефоном"], ["nophone", "Без телефона"]] %}
+      <label class="cursor-pointer"><input type="radio" name="has" value="{{ o[0] }}" class="peer sr-only" {% if f.has == o[0] %}checked{% endif %}><span class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-slate-600 hover:bg-slate-100 peer-checked:bg-ink peer-checked:font-medium peer-checked:text-surface peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{% if o[0] == "phone" %}{{ icon("phone", "ic-sm") }}{% endif %}{{ o[1] }}</span></label>
+      {% endfor %}
+    </div>
+    {% set panel_n = chips|selectattr("panel")|list|length %}
+    <button type="button" class="btn" data-adv-toggle aria-expanded="{{ 'true' if panel_n else 'false' }}" aria-controls="adv">{{ icon("funnel", "ic-sm") }} Ещё фильтры {% with oob = false, part = "count" %}{% include "candidates/_chips.html" %}{% endwith %}</button>
   </div>
-  {% if chips %}
-  <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
-    {% for c in chips %}<a href="{{ c.href }}" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100" title="Убрать фильтр">{{ c.label }} <span aria-hidden="true">×</span></a>{% endfor %}
-    <a href="/candidates{% if board %}?mode=board{% endif %}" class="text-xs text-slate-500 hover:text-slate-800">Сбросить всё</a>
-    <details class="relative ml-auto">
-      <summary class="btn btn-sm cursor-pointer">{{ icon("bookmark", "ic-sm") }} Сохранить вид</summary>
-      <div class="pop right-0 z-40 mt-1 w-64 space-y-2 p-3">
-        <input class="input" name="name" form="save-view" placeholder="Название вида" required aria-label="Название вида">
-        {% if user.role == "admin" %}<label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="shared" value="1" form="save-view"> Общий для команды</label>{% endif %}
-        <button class="btn btn-primary btn-sm w-full" form="save-view">Сохранить</button>
-      </div>
-    </details>
+
+  <div id="adv" class="mt-3 border-t border-slate-100 pt-3" {% if not panel_n %}hidden{% endif %}>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="block"><span class="label">Город</span><select class="input" name="city"><option value="">любой</option>{% for s in cities %}<option value="{{ s }}" {% if f.city == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Источник</span><select class="input" name="source"><option value="">любой</option>{% for s in sources %}<option value="{{ s }}" {% if f.source == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Ведёт</span><select class="input" name="owner"><option value="">любой</option>{% for u in owners %}<option value="{{ u.id }}" {% if f.owner == u.id %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Группа этапа</span><select class="input" name="grp"><option value="">любая</option>{% for g in grp_filters %}<option value="{{ g.key }}" {% if f.grp == g.key %}selected{% endif %}>{{ g.label }}</option>{% endfor %}</select></label>
+      <div class="block"><span class="label">Стаж врача, лет</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="exp_min" value="{{ f.exp_min or '' }}" placeholder="от" aria-label="Стаж от"><input class="input min-w-0 !px-2" inputmode="numeric" name="exp_max" value="{{ f.exp_max or '' }}" placeholder="до" aria-label="Стаж до"></div></div>
+      <label class="block"><span class="label">Категория / степень</span><select class="input" name="mcat"><option value="">любая</option>{% for k in [["Высш", "Высшая категория"], ["1 категория", "1 категория"], ["2 категория", "2 категория"], ["к.м.н", "к.м.н."], ["д.м.н", "д.м.н."], ["Профессор", "Профессор"]] %}<option value="{{ k[0] }}" {% if f.mcat == k[0] %}selected{% endif %}>{{ k[1] }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">График работы</span><select class="input" name="sched"><option value="">любой</option><option value="any" {% if f.sched == "any" %}selected{% endif %}>указан</option><option value="offered" {% if f.sched == "offered" %}selected{% endif %}>предложил(а) свой</option><option value="agreed" {% if f.sched == "agreed" %}selected{% endif %}>согласен(на)</option></select></label>
+      <label class="block"><span class="label">Метка</span><select class="input" name="tag"><option value="">любая</option>{% for s in tags %}<option value="{{ s }}" {% if f.tag == s %}selected{% endif %}>#{{ s }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Молчит (нет связи)</span><select class="input" name="silent"><option value="">неважно</option><option value="0" {% if f.silent == 0 %}selected{% endif %}>ни разу не связывались</option>{% for n in [3, 7, 14, 30] %}<option value="{{ n }}" {% if f.silent == n %}selected{% endif %}>больше {{ n }} дн.</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Собеседование</span><select class="input" name="iv"><option value="">любое</option>{% for o in iv_filters %}<option value="{{ o.key }}" {% if f.iv == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Задачи</span><select class="input" name="task"><option value="">любые</option>{% for o in task_filters %}<option value="{{ o.key }}" {% if f.task == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="label">Оценка от</span><select class="input" name="rating"><option value="">любая</option>{% for n in [1, 2, 3, 4, 5] %}<option value="{{ n }}" {% if f.rating == n %}selected{% endif %}>{{ n }} и выше</option>{% endfor %}</select></label>
+      <div class="block"><span class="label">Ожидания, ₽</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="sal_from" value="{{ f.sal_from or '' }}" placeholder="от" aria-label="Ожидания от"><input class="input min-w-0 !px-2" inputmode="numeric" name="sal_to" value="{{ f.sal_to or '' }}" placeholder="до" aria-label="Ожидания до"></div></div>
+      <div class="block"><span class="label">Возраст</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" inputmode="numeric" name="age_from" value="{{ f.age_from or '' }}" placeholder="от" aria-label="Возраст от"><input class="input min-w-0 !px-2" inputmode="numeric" name="age_to" value="{{ f.age_to or '' }}" placeholder="до" aria-label="Возраст до"></div></div>
+      <div class="block"><span class="label">Добавлены</span><div class="flex gap-1.5"><input class="input min-w-0 !px-2" type="date" name="from" value="{{ f.from }}" aria-label="С"><input class="input min-w-0 !px-2" type="date" name="to" value="{{ f.to }}" aria-label="По"></div></div>
+      <label class="block"><span class="label">Согласие на ПДн</span><select class="input" name="consent"><option value="">любое</option>{% for o in consent_filters %}<option value="{{ o.key }}" {% if f.consent == o.key %}selected{% endif %}>{{ o.label }}</option>{% endfor %}</select></label>
+      <label class="flex items-end gap-2 pb-2 text-sm text-slate-600"><input type="checkbox" name="archived" value="1" {% if f.archived == "1" %}checked{% endif %}> Показать архив</label>
+    </div>
   </div>
-  {% endif %}
+
+  <div class="no-scrollbar scroll-x-hint mt-2.5 flex items-center gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Быстрые виды">
+    {% for v in [["", "Все"], ["mine", "Мои"], ["stale", "Без движения " ~ stale_days ~ "+ дн."], ["overdue", "Просрочены задачи"], ["nocontact", "Ещё не связывались"]] %}
+    <label class="shrink-0 cursor-pointer"><input type="radio" name="view" value="{{ v[0] }}" class="peer sr-only" {% if f.view == v[0] %}checked{% endif %}><span class="inline-flex rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{{ v[1] }}</span></label>
+    {% endfor %}
+  </div>
+  {% with oob = false, part = "chips" %}{% include "candidates/_chips.html" %}{% endwith %}
 </form>
-<form id="save-view" method="post" action="/candidates/views" class="hidden"><input type="hidden" name="qs" value="{{ current_qs }}"></form>
+<form id="save-view" method="post" action="/candidates/views" class="hidden"></form>
 
 {% if views %}
 <div class="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto text-xs" aria-label="Сохранённые виды">
-  <span class="shrink-0 text-slate-400">{{ icon("bookmark", "ic-sm") }} Виды:</span>
+  <span class="shrink-0 text-slate-500">{{ icon("bookmark", "ic-sm") }} Виды:</span>
   {% for v in views %}
   <span class="inline-flex shrink-0 items-center overflow-hidden rounded-full border border-slate-200 {{ 'border-brand-400' if v.qs == current_qs else '' }}">
-    <a href="/candidates?{{ v.qs }}" class="px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100">{{ v.name }}{% if v.shared %} <span class="text-slate-400">· общий</span>{% endif %}</a>
-    {% if v.user_id == user.id or user.role == "admin" %}<form method="post" action="/candidates/views/{{ v.id }}/delete" data-confirm="Удалить вид «{{ v.name }}»?"><button class="px-1.5 py-1 text-slate-300 hover:text-rose-600" aria-label="Удалить вид">×</button></form>{% endif %}
+    <a href="/candidates?{{ v.qs }}" class="px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100">{{ v.name }}{% if v.shared %} <span class="text-slate-500">· общий</span>{% endif %}</a>
+    {% if v.user_id == user.id or user.role == "admin" %}<form method="post" action="/candidates/views/{{ v.id }}/delete" data-confirm="Удалить вид «{{ v.name }}»?"><button class="px-1.5 py-1 text-slate-400 hover:text-rose-600" aria-label="Удалить вид">{{ icon("x", "ic-sm") }}</button></form>{% endif %}
   </span>
   {% endfor %}
 </div>
 {% endif %}
-
-<div class="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto" aria-label="Быстрые фильтры">
-  {% for v in [["", "Все"], ["mine", "Мои"], ["stale", "Без движения " ~ stale_days ~ "+ дн."], ["overdue", "Просрочены напоминания"], ["nocontact", "Ещё не общались"]] %}
-  <a href="/candidates?view={{ v[0] }}{% if f.st %}&st={{ f.st|urlencode }}{% endif %}{% if board %}&mode=board{% endif %}" hx-get="/candidates?view={{ v[0] }}{% if f.st %}&st={{ f.st|urlencode }}{% endif %}{% if board %}&mode=board{% endif %}" hx-target="#results" hx-push-url="true"
-     class="shrink-0 rounded-full border px-3 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if f.view == v[0] else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}">{{ v[1] }}</a>
-  {% endfor %}
-</div>
 <div id="results" class="mt-3">
   {% if board %}{% include "candidates/_board.html" %}{% else %}{% include "candidates/_table.html" %}{% endif %}
 </div>

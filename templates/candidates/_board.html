@@ -32,19 +32,20 @@
           {% if c.rating %}<span class="num inline-flex items-center gap-0.5 text-xs font-semibold text-amber-600">★{{ c.rating }}</span>{% endif %}
         </div>
         {% if c.med %}<div class="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">{% for sp in (c.med.specialties or [])[:2] %}<span class="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">{{ sp }}</span>{% endfor %}{% if c.med.exp_years is defined %}<span class="num rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{{ c.med.exp_years }} л.</span>{% endif %}</div>{% endif %}
+        {% if c.phone %}<a href="tel:{{ c.phone|tel }}" class="num mt-1.5 block text-xs font-medium text-slate-700 hover:text-brand-600">{{ c.phone }}</a>{% endif %}
         {% if c.tags %}<div class="mt-2 flex flex-wrap gap-1">{% for t in c.tags[:3] %}<span class="chip">#{{ t }}</span>{% endfor %}</div>{% endif %}
         {% if c.next_interview %}<div class="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} {{ c.next_interview|dt("%d.%m %H:%M") }}</div>{% endif %}
         <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
           <span class="inline-flex items-center gap-1 {{ 'text-amber-600 font-medium' if (col.grp == 'work' and col.id and d >= stale_days) else '' }}" title="Дней без движения">{{ icon("hourglass", "ic-sm") }}{{ d }} дн.</span>
           {% if c.next_task %}<span class="inline-flex items-center gap-1 {{ 'text-rose-600 font-medium' if c.next_task|overdue else '' }}" title="Напоминание">{{ icon("clock", "ic-sm") }}{{ c.next_task|dt("%d.%m %H:%M") }}</span>
           {% elif c.last_contact %}<span class="inline-flex items-center gap-1" title="Последний контакт">{{ icon("message-square", "ic-sm") }}{{ c.last_contact|ago }}</span>
-          {% else %}<span>нет контактов</span>{% endif %}
+          {% else %}<span>не связывались</span>{% endif %}
         </div>
         {% if c.owner_name or c.source %}<div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400"><span class="truncate">{{ c.source or "" }}</span><span class="truncate">{{ c.owner_name or "" }}</span></div>{% endif %}
       </article>
       {% endfor %}
       {% if col.total > col.cards|length %}
-      <a href="/candidates?{% if col.id %}st={{ col.name|urlencode }}{% else %}st=_new{% endif %}" class="block rounded-lg px-2 py-1.5 text-center text-xs text-brand-600 hover:bg-white">ещё {{ col.total - col.cards|length }} → открыть списком</a>
+      <a href="/candidates?{{ list_base }}{% if list_base %}&{% endif %}st={% if col.id %}{{ col.name|urlencode }}{% else %}_nostage{% endif %}" class="block rounded-lg px-2 py-1.5 text-center text-xs text-brand-600 hover:bg-white">ещё {{ col.total - col.cards|length }} → открыть списком</a>
       {% endif %}
     </div>
   </section>
@@ -66,9 +67,10 @@
           <a href="/candidates/{{ c.id }}" class="font-medium hover:text-brand-600">{{ c.full_name }}</a> <span class="text-slate-400">{{ c.job_title or "" }}</span>
         </article>
         {% endfor %}
-        {% if col.total > 8 %}<a href="/candidates?st={{ col.name|urlencode }}" class="block px-1 py-1 text-center text-[11px] text-brand-600">все {{ col.total }} →</a>{% endif %}
+        {% if col.total > 8 %}<a href="/candidates?{{ list_base }}{% if list_base %}&{% endif %}st={{ col.name|urlencode }}" class="block px-1 py-1 text-center text-[11px] text-brand-600">все {{ col.total }} →</a>{% endif %}
       </div>
     </section>
     {% endif %}{% endfor %}
   </div>
 </div>
+{% if htmx %}{% with oob = true, part = "both" %}{% include "candidates/_chips.html" %}{% endwith %}{% endif %}

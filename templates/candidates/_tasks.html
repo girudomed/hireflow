@@ -1,11 +1,23 @@
+{% from "_macros.html" import icon %}
+{% set open_t = tasks|rejectattr("done")|list %}{% set done_t = tasks|selectattr("done")|list %}
 <ul class="divide-y divide-slate-100">
-  {% for t in tasks %}{% include "_task_row.html" %}{% else %}
-  <li class="py-3 text-sm text-slate-400">Задач нет</li>
+  {% for t in open_t %}{% include "_task_row.html" %}{% else %}
+  <li class="py-2 text-sm text-slate-500">Открытых задач нет</li>
   {% endfor %}
 </ul>
-<form class="mt-3 flex flex-wrap gap-2" hx-post="/candidates/{{ c.id }}/tasks" hx-target="#tasks-block" hx-swap="innerHTML">
-  <input class="input min-w-0 flex-1 !py-1.5" name="title" placeholder="Новая задача…" required aria-label="Название">
-  <select class="input !w-auto !py-1.5" name="kind" aria-label="Тип"><option value="task">Задача</option><option value="call">Звонок</option><option value="message">Сообщение</option><option value="visit">Встреча</option></select>
-  <input class="input !w-auto !py-1.5" type="datetime-local" name="due" aria-label="Срок">
-  <button class="btn btn-sm">+</button>
-</form>
+{% if done_t %}
+<details class="mt-1 text-sm"><summary class="cursor-pointer py-1 text-xs text-slate-500 hover:text-slate-800">Выполненные ({{ done_t|length }})</summary>
+  <ul class="divide-y divide-slate-100">{% for t in done_t %}{% include "_task_row.html" %}{% endfor %}</ul>
+</details>
+{% endif %}
+<details class="mt-2" {% if not tasks %}open{% endif %}>
+  <summary class="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 py-0.5 text-sm font-medium text-brand-600 hover:bg-brand-50">{{ icon("plus", "ic-sm") }} Задача</summary>
+  <form class="mt-2 space-y-2" hx-post="/candidates/{{ c.id }}/tasks" hx-target="#tasks-block" hx-swap="innerHTML">
+    <input class="input !py-1.5" name="title" placeholder="Что сделать: позвонить, отправить адрес…" required aria-label="Что сделать">
+    <div class="flex gap-2">
+      <select class="input !w-auto !py-1.5" name="kind" aria-label="Тип"><option value="call">Звонок</option><option value="message">Сообщение</option><option value="task">Задача</option><option value="visit">Встреча</option></select>
+      <input class="input min-w-0 !py-1.5" type="datetime-local" name="due" aria-label="Когда">
+      <button class="btn btn-sm btn-primary">Добавить</button>
+    </div>
+  </form>
+</details>
