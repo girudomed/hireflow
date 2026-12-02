@@ -100,6 +100,7 @@ pub fn build_env() -> Environment<'static> {
         "outreach.html",
         "calls_queue.html",
         "settings_scenarios.html",
+        "settings_channels.html",
         "analytics.html",
         "profile.html",
         "audit.html",

@@ -219,7 +219,7 @@ pub async fn queue(State(s): State<S>, user: User, Query(q): Query<QueueQ>) -> R
            (SELECT count(*) FROM tasks x WHERE x.run_id = t.run_id AND x.kind = t.kind AND x.done) + 1 AS attempt, \
            (SELECT count(*) FROM tasks x WHERE x.run_id = t.run_id AND x.kind = t.kind) AS attempts_total, \
            (SELECT count(*) FROM rx_calls rc WHERE rc.candidate_id = c.id AND rc.direction = 'outbound') AS calls_out, \
-           (SELECT count(*) FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound') AS msgs_out, \
+           (SELECT count(*) FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound') AS msgs_out, \
            (SELECT max(a.occurred_at) FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting')) AS last_contact, \
            u.name AS assignee_name \
          FROM tasks t JOIN candidates c ON c.id = t.candidate_id LEFT JOIN scenario_runs r ON r.id = t.run_id LEFT JOIN scenarios s ON s.id = r.scenario_id \

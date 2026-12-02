@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Каналы отправки · HireFlow{% endblock %}
+{% block content %}
+{% from "_macros.html" import icon %}
+<h1 class="text-xl font-semibold tracking-tight">Настройки</h1>
+{% include "_settings_tabs.html" %}
+{% if msg %}<div class="mt-4 rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{{ msg }}</div>{% endif %}
+{% if err %}<div class="mt-4 rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700" role="alert">{{ err }}</div>{% endif %}
+{% if not key_ok %}<div class="mt-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800">Не задан <b>SECRETS_KEY</b> в окружении сервера — без него токены нельзя безопасно сохранить. Администратору сервера: <code>openssl rand -hex 32</code> → переменная SECRETS_KEY.</div>{% endif %}
+<div class="mt-4 grid gap-4 lg:grid-cols-3">
+  <section class="space-y-3 lg:col-span-2">
+    <div class="card p-5">
+      <h2 class="font-semibold">Каналы отправки</h2>
+      <p class="mt-1 text-sm text-slate-500">Сообщения из мессенджера HireFlow уходят через ваш номер WhatsApp в <b>Green API</b> — тот же, что подключён к Retynex. Retynex видит исходящие по своему вебхуку, ответы кандидатов приходят в чат сами. Перед отправкой номер проверяется на наличие WhatsApp. За последние сутки отправлено: <b class="num">{{ sent_today }}</b>.</p>
+    </div>
+    {% for r in rows %}
+    <div class="card p-5 {{ '' if r.active else 'opacity-60' }}">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div class="font-medium">{{ r.name }}</div>
+          <div class="text-xs text-slate-400">инстанс {{ r.id_instance }} · {{ r.api_url }}</div>
+          <div class="mt-1 text-sm">
+            Состояние: {% if r.last_state == "authorized" %}<span class="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">авторизован — готов к отправке</span>
+            {% elif r.last_state %}<span class="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{{ r.last_state }}</span>{% else %}<span class="text-slate-400">не проверялось</span>{% endif %}
+            {% if r.last_checked %}<span class="text-xs text-slate-400"> · проверено {{ r.last_checked|ago }}</span>{% endif %}
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <form method="post" action="/settings/channels/{{ r.id }}/check"><button class="btn btn-sm">Проверить связь</button></form>
+          <form method="post" action="/settings/channels/{{ r.id }}/toggle"><button class="btn btn-sm">{{ "Выключить" if r.active else "Включить" }}</button></form>
+          <form method="post" action="/settings/channels/{{ r.id }}/delete" data-confirm="Удалить канал? Отправка из HireFlow прекратится."><button class="icon-btn hover:!text-rose-600" aria-label="Удалить">{{ icon("trash-2", "ic-sm") }}</button></form>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="card px-6 py-12 text-center text-sm text-slate-400">Канал не подключён. Добавьте инстанс Green API справа — и в мессенджере появится кнопка «Отправить в WhatsApp».</div>
+    {% endfor %}
+  </section>
+
+  <form method="post" action="/settings/channels" class="card h-fit space-y-3 p-5">
+    <h2 class="text-sm font-semibold">Подключить WhatsApp (Green API)</h2>
+    <label class="block"><span class="label">Название</span><input class="input" name="name" placeholder="WhatsApp рекрутинга"></label>
+    <label class="block"><span class="label">idInstance</span><input class="input" name="id_instance" inputmode="numeric" required placeholder="1101234567" autocomplete="off"></label>
+    <label class="block"><span class="label">apiTokenInstance</span><input class="input" type="password" name="token" required autocomplete="off" placeholder="токен из личного кабинета Green API"></label>
+    <label class="block"><span class="label">Адрес API</span><input class="input" name="api_url" placeholder="https://api.green-api.com"><span class="mt-1 block text-xs text-slate-400">Если в кабинете указан персональный адрес (например https://7103.api.greenapi.com) — впишите его.</span></label>
+    <button class="btn btn-primary" {% if not key_ok %}disabled{% endif %}>Подключить</button>
+    <p class="text-xs text-slate-400">Токен сохраняется зашифрованным (AES-256) и больше нигде не показывается.</p>
+  </form>
+</div>
+{% endblock %}

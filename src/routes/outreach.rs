@@ -52,14 +52,14 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<StatQ>) -> Re
         )
         .await?,
     );
-    let msgs = first(jq(db, "SELECT count(*) FILTER (WHERE direction = 'outbound') AS out, count(*) FILTER (WHERE direction = 'inbound') AS inb FROM rx_messages WHERE sent_at >= $1", since).await?);
+    let msgs = first(jq(db, "SELECT count(*) FILTER (WHERE direction = 'outbound') AS out, count(*) FILTER (WHERE direction = 'inbound') AS inb FROM v_messages WHERE sent_at >= $1", since).await?);
     let contact = first(
         jq(
             db,
             "SELECT \
-             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE direction = 'outbound' AND started_at >= $1 UNION SELECT candidate_id FROM rx_messages WHERE direction = 'outbound' AND sent_at >= $1) x) AS contacted, \
-             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE outcome = 'talked' AND started_at >= $1 UNION SELECT candidate_id FROM rx_messages WHERE direction = 'inbound' AND sent_at >= $1) x) AS reached, \
-             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE direction = 'outbound' UNION SELECT candidate_id FROM rx_messages WHERE direction = 'outbound') x) AS ever",
+             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE direction = 'outbound' AND started_at >= $1 UNION SELECT candidate_id FROM v_messages WHERE direction = 'outbound' AND sent_at >= $1) x) AS contacted, \
+             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE outcome = 'talked' AND started_at >= $1 UNION SELECT candidate_id FROM v_messages WHERE direction = 'inbound' AND sent_at >= $1) x) AS reached, \
+             (SELECT count(DISTINCT candidate_id) FROM (SELECT candidate_id FROM rx_calls WHERE direction = 'outbound' UNION SELECT candidate_id FROM v_messages WHERE direction = 'outbound') x) AS ever",
             since,
         )
         .await?,
@@ -89,7 +89,7 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<StatQ>) -> Re
         &format!(
             "WITH days AS (SELECT generate_series(date_trunc('{unit}', $1::timestamptz + make_interval(secs => $2))::date, date_trunc('{unit}', now() + make_interval(secs => $2))::date, interval '1 {unit}')::date AS d), \
              c AS (SELECT date_trunc('{unit}', started_at + make_interval(secs => $2))::date AS d, count(*) FILTER (WHERE direction = 'outbound') AS c_out, count(*) FILTER (WHERE direction = 'outbound' AND outcome = 'talked') AS c_talked FROM rx_calls WHERE started_at >= $1 GROUP BY 1), \
-             m AS (SELECT date_trunc('{unit}', sent_at + make_interval(secs => $2))::date AS d, count(*) FILTER (WHERE direction = 'outbound') AS m_out, count(*) FILTER (WHERE direction = 'inbound') AS m_in FROM rx_messages WHERE sent_at >= $1 GROUP BY 1) \
+             m AS (SELECT date_trunc('{unit}', sent_at + make_interval(secs => $2))::date AS d, count(*) FILTER (WHERE direction = 'outbound') AS m_out, count(*) FILTER (WHERE direction = 'inbound') AS m_in FROM v_messages WHERE sent_at >= $1 GROUP BY 1) \
              SELECT to_char(days.d, 'DD.MM') AS label, COALESCE(c.c_out, 0) AS calls_out, COALESCE(c.c_talked, 0) AS talked, COALESCE(m.m_out, 0) AS msgs_out, COALESCE(m.m_in, 0) AS msgs_in \
              FROM days LEFT JOIN c USING (d) LEFT JOIN m USING (d) ORDER BY days.d"
         ),
@@ -100,8 +100,8 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<StatQ>) -> Re
     let attempts = jq(
         db,
         "WITH a AS (SELECT c.id, \
-            (SELECT count(*) FROM rx_calls r WHERE r.candidate_id = c.id AND r.direction = 'outbound' AND r.started_at >= $1) + (SELECT count(*) FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound' AND m.sent_at >= $1) AS att, \
-            (EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.outcome = 'talked' AND r.started_at >= $1) OR EXISTS (SELECT 1 FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound' AND m.sent_at >= $1)) AS reached \
+            (SELECT count(*) FROM rx_calls r WHERE r.candidate_id = c.id AND r.direction = 'outbound' AND r.started_at >= $1) + (SELECT count(*) FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound' AND m.sent_at >= $1) AS att, \
+            (EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.outcome = 'talked' AND r.started_at >= $1) OR EXISTS (SELECT 1 FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound' AND m.sent_at >= $1)) AS reached \
           FROM candidates c WHERE NOT c.archived AND c.phone10 IS NOT NULL) \
          SELECT CASE WHEN att >= 4 THEN 4 ELSE att END AS bucket, count(*) AS n, count(*) FILTER (WHERE reached) AS reached FROM a GROUP BY 1 ORDER BY 1",
         since,
@@ -123,9 +123,9 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<StatQ>) -> Re
             "SELECT * FROM (SELECT c.id, c.full_name, c.phone, st.name AS status_name, st.color AS status_color, \
               (SELECT count(*) FROM rx_calls r WHERE r.candidate_id = c.id AND r.direction = 'outbound' AND r.started_at >= $1) AS calls_out, \
               (SELECT count(*) FROM rx_calls r WHERE r.candidate_id = c.id AND r.outcome = 'talked' AND r.started_at >= $1) AS talked, \
-              (SELECT count(*) FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound' AND m.sent_at >= $1) AS msgs_out, \
-              (SELECT count(*) FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound' AND m.sent_at >= $1) AS msgs_in, \
-              GREATEST((SELECT max(r.started_at) FROM rx_calls r WHERE r.candidate_id = c.id), (SELECT max(m.sent_at) FROM rx_messages m WHERE m.candidate_id = c.id)) AS last_contact \
+              (SELECT count(*) FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound' AND m.sent_at >= $1) AS msgs_out, \
+              (SELECT count(*) FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound' AND m.sent_at >= $1) AS msgs_in, \
+              GREATEST((SELECT max(r.started_at) FROM rx_calls r WHERE r.candidate_id = c.id), (SELECT max(m.sent_at) FROM v_messages m WHERE m.candidate_id = c.id)) AS last_contact \
               FROM candidates c LEFT JOIN statuses st ON st.id = c.status_id WHERE NOT c.archived AND c.phone10 IS NOT NULL) x {having} ORDER BY {order} LIMIT 40"
         ),
         since,
@@ -175,8 +175,8 @@ pub async fn index(State(s): State<S>, user: User, Query(q): Query<StatQ>) -> Re
     let sources = jq(
         db,
         "SELECT COALESCE(NULLIF(c.source, ''), '—') AS source, count(*) AS total, \
-           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.direction = 'outbound') OR EXISTS (SELECT 1 FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound')) AS contacted, \
-           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.outcome = 'talked') OR EXISTS (SELECT 1 FROM rx_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound')) AS reached, \
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.direction = 'outbound') OR EXISTS (SELECT 1 FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'outbound')) AS contacted, \
+           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM rx_calls r WHERE r.candidate_id = c.id AND r.outcome = 'talked') OR EXISTS (SELECT 1 FROM v_messages m WHERE m.candidate_id = c.id AND m.direction = 'inbound')) AS reached, \
            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM interviews i WHERE i.candidate_id = c.id)) AS interviewed \
          FROM candidates c WHERE NOT c.archived AND c.phone10 IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
         since,

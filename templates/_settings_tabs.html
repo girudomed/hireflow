@@ -1,5 +1,5 @@
 <div class="mt-4 flex gap-1 overflow-x-auto border-b border-slate-200 text-sm">
-  {% for t in [["funnels", "Воронки и статусы", "/settings?tab=funnels"], ["reasons", "Причины отказа", "/settings?tab=reasons"], ["fields", "Дополнительные поля", "/settings?tab=fields"], ["automations", "Автоматизации", "/settings/automations"], ["scenarios", "Сценарии обработки", "/settings/scenarios"], ["templates", "Шаблоны сообщений", "/settings/templates"], ["privacy", "Персональные данные", "/settings/privacy"], ["integrations", "Интеграции и API", "/settings/integrations"]] %}
+  {% for t in [["funnels", "Воронки и статусы", "/settings?tab=funnels"], ["reasons", "Причины отказа", "/settings?tab=reasons"], ["fields", "Дополнительные поля", "/settings?tab=fields"], ["automations", "Автоматизации", "/settings/automations"], ["scenarios", "Сценарии обработки", "/settings/scenarios"], ["channels", "Каналы отправки", "/settings/channels"], ["templates", "Шаблоны сообщений", "/settings/templates"], ["privacy", "Персональные данные", "/settings/privacy"], ["integrations", "Интеграции и API", "/settings/integrations"]] %}
   <a href="{{ t[2] }}" class="shrink-0 border-b-2 px-3 py-2 {{ 'border-brand-600 font-semibold text-slate-900' if tab == t[0] else 'border-transparent text-slate-500 hover:text-slate-800' }}">{{ t[1] }}</a>
   {% endfor %}
 </div>

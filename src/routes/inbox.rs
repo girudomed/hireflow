@@ -84,8 +84,8 @@ async fn load_list(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ListRow
         "SELECT c.id AS candidate_id, c.full_name, c.phone, (COALESCE(c.phone, '') <> '' OR COALESCE(c.telegram, '') <> '' OR COALESCE(c.email, '') <> '') AS has_contact, \
            st.name AS status_name, st.color AS status_color, \
            COALESCE(array_agg(DISTINCT ch.channel) FILTER (WHERE ch.id IS NOT NULL), '{}') AS channels, COALESCE(sum(ch.unanswered), 0)::bigint AS unanswered, max(ch.last_message_at) AS last_at, \
-           (SELECT m.body FROM rx_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_text, \
-           (SELECT m.direction FROM rx_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_dir, \
+           (SELECT m.body FROM v_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_text, \
+           (SELECT m.direction FROM v_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_dir, \
            EXISTS (SELECT 1 FROM rx_dialogs d WHERE d.candidate_id = c.id AND d.needs_attention) AS attention \
          FROM candidates c LEFT JOIN rx_chats ch ON ch.candidate_id = c.id LEFT JOIN statuses st ON st.id = c.status_id \
          WHERE NOT c.archived",
@@ -200,7 +200,10 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     let Some((name, phone, telegram, email, status_id, job_title, city, owner_name)) = cand else { return Ok(None) };
     // каналы, в которых у человека реально есть чат (проверено по Retynex)
     let chans: Vec<ChanRow> = sqlx::query_as(
-        "SELECT channel, count(*) AS chats, COALESCE(sum(unanswered), 0)::bigint AS unanswered, max(last_message_at) AS last_at FROM rx_chats WHERE candidate_id = $1 GROUP BY channel ORDER BY max(last_message_at) DESC NULLS LAST",
+        "SELECT channel, sum(chats)::bigint AS chats, sum(unanswered)::bigint AS unanswered, max(last_at) AS last_at FROM ( \
+           SELECT channel, 1 AS chats, unanswered::bigint AS unanswered, last_message_at AS last_at FROM rx_chats WHERE candidate_id = $1 \
+           UNION ALL SELECT channel, 0, 0, max(created_at) FROM hf_messages WHERE candidate_id = $1 AND status = 'sent' GROUP BY channel) x \
+         GROUP BY channel ORDER BY max(last_at) DESC NULLS LAST",
     )
     .bind(cid)
     .fetch_all(db)
@@ -216,18 +219,27 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     } else {
         chans.first().map(|c| c.channel.clone()).unwrap_or_default()
     };
+    // переписка из Retynex + отправленное из HireFlow (дубль, который потом придёт из Retynex, отбрасывается по тексту и времени)
     let messages: Vec<MsgRow> = if chans.is_empty() {
         Vec::new()
     } else {
         sqlx::query_as(
-            "SELECT * FROM (SELECT m.id, m.direction, m.kind, m.body, m.sent_at, m.delivery, m.is_deleted, m.is_edited, c.channel FROM rx_messages m JOIN rx_chats c ON c.id = m.chat_id \
-             WHERE m.candidate_id = $1 AND ($2 = 'all' OR c.channel = $2) ORDER BY m.sent_at DESC LIMIT 300) t ORDER BY sent_at",
+            "SELECT * FROM (\
+               SELECT m.id, m.direction, m.kind, m.body, m.sent_at, m.delivery, m.is_deleted, m.is_edited, c.channel FROM rx_messages m JOIN rx_chats c ON c.id = m.chat_id \
+                 WHERE m.candidate_id = $1 AND ($2 = 'all' OR c.channel = $2) \
+               UNION ALL \
+               SELECT 'hf-' || h.id, 'outbound', NULL, h.body, h.created_at, NULL, false, false, h.channel FROM hf_messages h \
+                 WHERE h.candidate_id = $1 AND h.status = 'sent' AND ($2 = 'all' OR h.channel = $2) AND NOT EXISTS (SELECT 1 FROM rx_messages m WHERE m.candidate_id = h.candidate_id \
+                   AND m.direction = 'outbound' AND m.body = h.body AND abs(extract(epoch FROM m.sent_at - h.created_at)) < 600) \
+               ORDER BY sent_at DESC LIMIT 300) t ORDER BY sent_at",
         )
         .bind(cid)
         .bind(&ch)
         .fetch_all(db)
         .await?
     };
+    let can_send = crate::sender::can_send(db, phone.as_deref()).await;
+    let wa_known = crate::sender::wa_known(db, cid).await;
     let dialogs: Vec<DialogRow> = sqlx::query_as(&format!("SELECT {DIALOG_COLS} FROM rx_dialogs WHERE candidate_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 3")).bind(cid).fetch_all(db).await?;
     let tasks = crate::routes::candidates::load_tasks(db, cid).await?;
     let timeline = crate::routes::candidates::load_timeline(db, cid).await?;
@@ -261,7 +273,7 @@ async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<
     let digits = phone.as_deref().map(digits).unwrap_or_default();
     Ok(Some(context! {
         user => user, cid, name, phone, digits, telegram => telegram.unwrap_or_default().replace('@', ""), email, job_title, city, owner_name,
-        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), unanswered, messages, dialogs, tasks, timeline,
+        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), can_send, wa_known, unanswered, messages, dialogs, tasks, timeline,
         next_iv => next_iv.map(|x| context! { at => x.0.to_rfc3339(), status => x.1 }), app => app.map(|a| context! { id => a.0, title => a.1 }), funnel_id, status_id,
         calls_n, talked_n, status_name, statuses, templates, scenarios_active,
     }))

@@ -414,7 +414,7 @@ pub fn spawn(s: S) {
             let s2: Arc<crate::AppState> = s.clone();
             tokio::select! {
                 _ = s2.rx_notify.notified() => {}
-                _ = tokio::time::sleep(Duration::from_secs(300)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(90)) => {}
             }
         }
     });

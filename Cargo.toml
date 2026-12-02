@@ -22,6 +22,7 @@ serde_urlencoded = "0.7"
 minijinja = { version = "2", features = ["json", "urlencode"] }
 chrono = { version = "0.4", features = ["serde"] }
 argon2 = "0.5"
+aes-gcm = "0.10"
 rand = "0.8"
 time = "0.3"
 csv = "1"

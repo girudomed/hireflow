@@ -54,8 +54,16 @@
         <span class="text-xs text-slate-400">Отправка — из вашего мессенджера; в историю запишется отметка.</span>
       </div>
       <textarea id="msg-body" rows="2" class="input mt-2" placeholder="Текст сообщения"></textarea>
+      {% if t.can_send %}
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-primary" data-hf-send data-cid="{{ t.cid }}">{{ icon("send", "ic-sm") }} Отправить в WhatsApp</button>
+        <span id="wa-badge">{% if t.wa_known == true %}<span class="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">✓ номер есть в WhatsApp</span>{% elif t.wa_known == false %}<span class="rounded bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700">нет WhatsApp на этом номере</span>{% endif %}</span>
+        <button type="button" class="text-xs text-slate-500 hover:text-brand-600 hover:underline" hx-post="/inbox/check-wa/{{ t.cid }}" hx-target="#wa-badge" hx-swap="innerHTML">проверить номер</button>
+        <span class="text-xs text-slate-400">Уйдёт с номера Азура; ответ появится в чате сам.</span>
+      </div>
+      {% endif %}
       <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <span class="text-xs text-slate-400">Написать через:</span>
+        <span class="text-xs text-slate-400">{{ "Или открыть в приложении:" if t.can_send else "Написать через:" }}</span>
         {# подтверждённые каналы (чат есть в Retynex) #}
         {% if "whatsapp" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="wa" {% if not t.digits %}disabled{% endif %} title="Чат в WhatsApp уже есть">✓ WhatsApp</button>{% endif %}
         {% if "telegram" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="tg" title="Чат в Telegram уже есть">✓ Telegram</button>{% endif %}

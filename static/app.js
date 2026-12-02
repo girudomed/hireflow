@@ -469,3 +469,24 @@ document.body.addEventListener('htmx:afterSwap', (e) => { if (e.target.id === 't
 
 // select с data-autosubmit отправляет свою форму сразу (без inline-скриптов из-за CSP)
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-autosubmit]'); if (el && el.form) el.form.submit(); });
+
+// ═════════ мессенджер: настоящая отправка из HireFlow (WhatsApp через Green API) ═════════
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-hf-send]');
+  if (!b) return;
+  const box = b.closest('[data-composer]');
+  const ta = document.getElementById('msg-body');
+  const text = ta.value.trim();
+  if (!text) return toast('Введите текст сообщения', true);
+  b.disabled = true;
+  try {
+    const r = await fetch('/inbox/send', { method: 'POST', body: new URLSearchParams({ cid: b.dataset.cid, text }) });
+    if (r.status === 422) { toast(await r.text(), true); return; }
+    if (!r.ok) throw new Error('send');
+    ta.value = '';
+    toast('Отправлено в WhatsApp');
+    const ch = document.querySelector('#thread [data-ch]')?.dataset.ch || 'whatsapp';
+    if (window.htmx) htmx.ajax('GET', `/inbox/c/${b.dataset.cid}?ch=whatsapp`, { target: '#thread', swap: 'innerHTML' });
+  } catch (_) { toast('Не удалось отправить. Проверьте связь и повторите.', true); }
+  finally { b.disabled = false; }
+});
