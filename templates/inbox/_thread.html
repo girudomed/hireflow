@@ -1,18 +1,35 @@
 {% from "_macros.html" import avatar, icon, status_select %}
+{% set ch_ru = {"whatsapp": "WhatsApp", "telegram": "Telegram", "max": "MAX", "vk": "VK", "avito": "Авито", "email": "Почта", "amocrm": "amoCRM", "bitrix": "Битрикс", "unknown": "Чат"} %}
+{% set ch_dot = {"whatsapp": "bg-emerald-500", "telegram": "bg-sky-500", "max": "bg-violet-500", "vk": "bg-blue-500", "avito": "bg-lime-500"} %}
 <div class="grid gap-4 2xl:grid-cols-[1fr_19rem]">
   <section class="card flex h-[calc(100vh-11rem)] min-h-[28rem] flex-col overflow-hidden">
     <header class="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
       {{ avatar(t.name, "h-10 w-10") }}
       <div class="min-w-0 flex-1">
         <a href="/candidates/{{ t.cid }}" class="block truncate font-semibold hover:text-brand-600">{{ t.name }}</a>
-        <div class="truncate text-xs text-slate-500">{{ t.channel_label }}{% if t.phone %} · <span class="num">{{ t.phone }}</span>{% endif %}{% if t.job_title %} · {{ t.job_title }}{% endif %}</div>
+        <div class="truncate text-xs text-slate-500">{% if t.phone %}<span class="num">{{ t.phone }}</span>{% else %}телефона нет{% endif %}{% if t.job_title %} · {{ t.job_title }}{% endif %}</div>
       </div>
       {% if t.unanswered %}<span class="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-medium text-rose-700">ждёт ответа: {{ t.unanswered }}</span>{% endif %}
-      <a href="/candidates/{{ t.cid }}?tab=comms" class="btn btn-sm">Карточка</a>
+      <a href="/candidates/{{ t.cid }}" class="btn btn-sm">Карточка</a>
     </header>
 
+    {# каналы, в которых чат реально есть #}
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-2 text-sm">
+      {% if t.channels %}
+      <span class="text-xs text-slate-400">Чаты:</span>
+      {% if t.channels|length > 1 %}<a href="/inbox?cand={{ t.cid }}&ch=all" hx-get="/inbox/c/{{ t.cid }}?ch=all" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch=all" class="rounded-full border px-2.5 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if t.ch == 'all' else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}">Все</a>{% endif %}
+      {% for c in t.channels %}
+      <a href="/inbox?cand={{ t.cid }}&ch={{ c.key }}" hx-get="/inbox/c/{{ t.cid }}?ch={{ c.key }}" hx-target="#thread" hx-push-url="/inbox?cand={{ t.cid }}&ch={{ c.key }}"
+         class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium {{ 'border-brand-500 bg-brand-50 text-brand-700' if t.ch == c.key else 'border-slate-200 text-slate-600 hover:bg-slate-100' }}"><i class="dot h-1.5 w-1.5 {{ ch_dot[c.key] or 'bg-slate-400' }}"></i>{{ c.label }}{% if c.unanswered %}<span class="num rounded-full bg-rose-600 px-1.5 text-[10px] text-white">{{ c.unanswered }}</span>{% endif %}</a>
+      {% endfor %}
+      {% else %}
+      <span class="inline-flex items-center rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-500">нет чата</span>
+      <span class="text-xs text-slate-400">В Retynex переписки с этим контактом ещё нет — напишите первым ниже, чат появится здесь после ответа.</span>
+      {% endif %}
+    </div>
+
     <div id="msgs" class="min-h-0 flex-1 space-y-1 overflow-y-auto bg-slate-50/70 px-4 py-3"
-         hx-get="/inbox/chat/{{ t.chat_id|urlencode }}" hx-trigger="every 45s" hx-select="#msgs > *" hx-swap="innerHTML">
+         hx-get="/inbox/c/{{ t.cid }}?ch={{ t.ch }}" hx-trigger="every 45s" hx-select="#msgs > *" hx-swap="innerHTML">
       {% for m in t.messages %}
       {% set d = m.sent_at|dt("%d.%m.%Y") %}
       {% if loop.first or d != loop.previtem.sent_at|dt("%d.%m.%Y") %}<div class="py-2 text-center text-[11px] font-medium text-slate-400">{{ d }}</div>{% endif %}
@@ -21,27 +38,39 @@
           {% if m.is_deleted %}<span class="italic opacity-70">сообщение удалено</span>
           {% elif m.body %}<div class="whitespace-pre-line break-words">{{ m.body }}</div>
           {% else %}<span class="italic opacity-70">{{ m.kind or "вложение" }}</span>{% endif %}
-          <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{{ m.sent_at|dt("%H:%M") }}{% if m.is_edited %} · изм.{% endif %}</div>
+          <div class="mt-0.5 text-right text-[10px] {{ 'text-white/70' if m.direction == 'outbound' else 'text-slate-400' }}">{% if t.ch == "all" %}{{ ch_ru[m.channel] or "Чат" }} · {% endif %}{{ m.sent_at|dt("%H:%M") }}{% if m.is_edited %} · изм.{% endif %}</div>
         </div>
       </div>
       {% else %}
-      <div class="py-16 text-center text-sm text-slate-400">Сообщений пока нет</div>
+      <div class="grid h-full place-items-center py-10 text-center text-sm text-slate-400"><div>{{ icon("message-square", "ic-lg") }}<div class="mt-2">{{ "Сообщений пока нет" if t.has_chat else "Чата пока нет — выберите мессенджер ниже и напишите первым" }}</div></div></div>
       {% endfor %}
     </div>
 
+    {# ответ: сначала каналы, где чат подтверждён, затем доступные по контактам #}
+    {% set v = t.verified %}
     <div class="border-t border-slate-100 p-3" data-composer data-cid="{{ t.cid }}" data-phone="{{ t.digits }}" data-tg="{{ t.telegram }}" data-email="{{ t.email or '' }}">
       <div class="flex flex-wrap items-center gap-2">
         <select id="msg-tpl" class="input !w-auto !py-1 text-sm" aria-label="Шаблон"><option value="">Шаблон…</option>{% for tp in t.templates %}<option value="{{ tp.id }}">{{ tp.name }}</option>{% endfor %}</select>
-        <span class="text-xs text-slate-400">Ответ уходит из вашего мессенджера; в историю запишется отметка. Прямая отправка из HireFlow появится, когда Retynex откроет API записи.</span>
+        <span class="text-xs text-slate-400">Отправка — из вашего мессенджера; в историю запишется отметка.</span>
       </div>
-      <textarea id="msg-body" rows="2" class="input mt-2" placeholder="Текст ответа"></textarea>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <button type="button" class="btn btn-sm btn-primary" data-send="wa">WhatsApp</button>
-        <button type="button" class="btn btn-sm" data-send="tg">Telegram</button>
-        <button type="button" class="btn btn-sm" data-send="viber">Viber</button>
-        <button type="button" class="btn btn-sm" data-send="mail">Почта</button>
+      <textarea id="msg-body" rows="2" class="input mt-2" placeholder="Текст сообщения"></textarea>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <span class="text-xs text-slate-400">Написать через:</span>
+        {# подтверждённые каналы (чат есть в Retynex) #}
+        {% if "whatsapp" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="wa" {% if not t.digits %}disabled{% endif %} title="Чат в WhatsApp уже есть">✓ WhatsApp</button>{% endif %}
+        {% if "telegram" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="tg" title="Чат в Telegram уже есть">✓ Telegram</button>{% endif %}
+        {% if "max" in v %}<button type="button" class="btn btn-sm btn-primary" data-send="max" data-label="MAX" title="Чат в MAX уже есть: текст скопируется, вставьте в чат">✓ MAX</button>{% endif %}
+        {% for k in ["vk", "avito", "amocrm", "bitrix", "wahelp", "umnico", "wazzup", "wappi"] %}{% if k in v %}<button type="button" class="btn btn-sm btn-primary" data-send="copy" data-label="{{ ch_ru[k] or k }}" title="Текст скопируется — вставьте в чат {{ ch_ru[k] or k }}">✓ {{ ch_ru[k] or k }}</button>{% endif %}{% endfor %}
+        {% if "email" in v and t.email %}<button type="button" class="btn btn-sm btn-primary" data-send="mail">✓ Почта</button>{% endif %}
+        {# остальное — по контактам, чата в Retynex ещё нет #}
+        {% if t.digits and "whatsapp" not in v %}<button type="button" class="btn btn-sm" data-send="wa" title="Чата в WhatsApp в Retynex ещё нет — откроется по номеру">WhatsApp</button>{% endif %}
+        {% if (t.telegram or t.digits) and "telegram" not in v %}<button type="button" class="btn btn-sm" data-send="tg" title="Чата в Telegram в Retynex ещё нет">Telegram</button>{% endif %}
+        {% if t.digits %}<button type="button" class="btn btn-sm" data-send="viber" title="По номеру телефона">Viber</button>{% endif %}
+        {% if t.email and "email" not in v %}<button type="button" class="btn btn-sm" data-send="mail">Почта</button>{% endif %}
         <button type="button" class="btn btn-sm" data-send="copy">Копировать</button>
+        {% if not t.digits and not t.telegram and not t.email %}<span class="text-xs text-rose-600">У соискателя нет контактов — <a class="underline" href="/candidates/{{ t.cid }}/edit">добавить</a></span>{% endif %}
       </div>
+      <div class="mt-1.5 text-[11px] text-slate-400">{% if v %}<b class="text-brand-700">✓</b> — чат с этим человеком уже есть в Retynex (подтверждено). Остальные — по телефону/нику из карточки.{% else %}Чатов в Retynex ещё нет: кнопки ниже открываются по телефону и контактам из карточки.{% endif %}</div>
     </div>
   </section>
 

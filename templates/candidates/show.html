@@ -27,7 +27,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="btn btn-primary" data-open="iv-dlg">{{ icon("calendar-days") }} Собеседование</button>
-      <button type="button" class="btn" data-open="msg-dlg">{{ icon("message-square") }} Написать</button>
+      <a href="/inbox?cand={{ c.id }}" class="btn" title="Открыть мессенджер: каналы, переписка, ответ">{{ icon("message-square") }} Написать</a>
       <a href="/candidates/{{ c.id }}/edit" class="btn">{{ icon("pencil") }}<span class="hidden sm:inline"> Изменить</span></a>
       <details class="relative">
         <summary class="btn cursor-pointer list-none" aria-label="Действия">{{ icon("ellipsis") }}</summary>
@@ -159,7 +159,7 @@
       </section>
 
       <section class="card p-4">
-        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Звонки</h2>{% if rx_chat %}<a class="text-xs text-brand-600 hover:underline" href="/inbox?chat={{ rx_chat|urlencode }}">открыть переписку →</a>{% endif %}</div>
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-sm font-semibold">Звонки</h2><a class="text-xs text-brand-600 hover:underline" href="/inbox?cand={{ c.id }}">открыть в мессенджере →</a></div>
         <ul class="divide-y divide-slate-100 text-sm">
           {% for r in rx_calls %}
           <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"><span class="text-slate-500">{{ "↗" if r.direction == "outbound" else "↙" }}</span><span class="num whitespace-nowrap text-[13px]">{{ r.started_at|dt("%d.%m.%Y %H:%M") }}</span>
@@ -423,23 +423,5 @@
   </form>
 </dialog>
 
-<dialog id="msg-dlg" class="w-full max-w-lg" data-cid="{{ c.id }}" data-phone="{{ (c.phone or '')|phone_digits }}" data-tg="{{ (c.telegram or '')|replace('@', '') }}" data-email="{{ c.email or '' }}">
-  <div class="space-y-3 p-5">
-    <div class="flex items-center justify-between"><h3 class="font-semibold">Написать: {{ c.full_name }}</h3><button type="button" data-close class="icon-btn" aria-label="Закрыть">{{ icon("x") }}</button></div>
-    <select id="msg-tpl" class="input" aria-label="Шаблон сообщения">
-      <option value="">— свой текст —</option>
-      {% for t in templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-    </select>
-    <textarea id="msg-body" rows="7" class="input" placeholder="Текст сообщения"></textarea>
-    <div class="flex flex-wrap gap-2">
-      <button type="button" class="btn" data-send="wa">WhatsApp</button>
-      <button type="button" class="btn" data-send="tg">Telegram</button>
-      <button type="button" class="btn" data-send="viber">Viber</button>
-      <button type="button" class="btn" data-send="mail">Почта</button>
-      <button type="button" class="btn" data-send="copy">Копировать</button>
-    </div>
-    <p class="text-xs text-slate-400">Сообщение откроется в приложении с готовым текстом (Telegram и Viber — текст копируется в буфер). В историю запишется отметка о контакте.</p>
-  </div>
-</dialog>
 {{ reject_dialog(reasons) }}
 {% endblock %}

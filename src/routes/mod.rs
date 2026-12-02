@@ -180,7 +180,7 @@ pub fn router(state: S) -> Router {
         .route("/profile/ics", post(calendar::regenerate))
         .route("/inbox", get(inbox::index))
         .route("/inbox/list", get(inbox::list_partial))
-        .route("/inbox/chat/:id", get(inbox::thread_partial))
+        .route("/inbox/c/:cid", get(inbox::thread_partial))
         .route("/calls", get(inbox::calls))
         .route("/calls/queue", get(scenarios::queue))
         .route("/calls/:id/transcript", get(inbox::transcript))

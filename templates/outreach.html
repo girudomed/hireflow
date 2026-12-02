@@ -179,7 +179,7 @@
 <section class="card mt-5 p-5">
   <h2 class="text-sm font-semibold">Ждут ответа дольше всех</h2>
   <div class="mt-2 divide-y divide-slate-100">
-    {% for r in unanswered_list %}<a class="flex items-center justify-between gap-3 py-2 text-sm hover:text-brand-600" href="/inbox?chat={{ r.chat_id|urlencode }}"><span class="font-medium">{{ r.full_name }}</span><span class="text-xs text-slate-500">{{ r.unanswered }} сообщ. · {{ r.last_message_at|ago }}</span></a>{% endfor %}
+    {% for r in unanswered_list %}<a class="flex items-center justify-between gap-3 py-2 text-sm hover:text-brand-600" href="/inbox?cand={{ r.candidate_id }}"><span class="font-medium">{{ r.full_name }}</span><span class="text-xs text-slate-500">{{ r.unanswered }} сообщ. · {{ r.last_message_at|ago }}</span></a>{% endfor %}
   </div>
 </section>
 {% endif %}

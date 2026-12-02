@@ -239,12 +239,13 @@ document.addEventListener('click', async (e) => {
       if (!tg && !phone) return toast('Нет Telegram и телефона', true);
       url = tg ? `https://t.me/${tg}` : `https://t.me/+${phone}`; label = 'Telegram'; await copyText(text); toast('Текст скопирован — вставьте в чат');
     }
+    if (how === 'max') { url = null; label = btn.dataset.label || 'MAX'; await copyText(text); toast('Текст скопирован — вставьте в чат MAX'); }
     if (how === 'viber') {
       if (!phone) return toast('Нет телефона', true);
       url = `viber://chat?number=%2B${phone}`; label = 'Viber'; await copyText(text); toast('Текст скопирован — вставьте в чат');
     }
     if (how === 'mail') { if (!email) return toast('Нет email', true); url = `mailto:${email}?body=${enc}`; label = 'Почта'; }
-    if (how === 'copy') { await copyText(text); toast('Скопировано'); label = 'Скопировано'; }
+    if (how === 'copy') { await copyText(text); toast('Скопировано'); label = btn.dataset.label ? btn.dataset.label + ' (текст скопирован)' : 'Скопировано'; }
     if (!text) return toast('Введите текст сообщения', true);
     // отметка в истории
     fetch(`/candidates/${cid}/activities`, { method: 'POST', body: new URLSearchParams({ kind: 'chat', body: `Сообщение (${label}): ${text}` }) }).catch(() => {});

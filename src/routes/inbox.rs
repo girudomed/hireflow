@@ -40,16 +40,23 @@ pub async fn sync_status(s: &S) -> serde_json::Value {
 }
 
 // ───────────────────────── мессенджер ─────────────────────────
+// Диалог — на человека: у одного врача могут быть чаты в WhatsApp, Telegram и MAX; каналы переключаются вкладками.
+// В поиске находятся и соискатели без чата (с пометкой «нет чата») — можно открыть и написать по контактам.
 
 #[derive(Deserialize, Serialize, Default)]
 #[serde(default)]
 pub struct InboxQ {
     q: String,
-    /// all | unanswered | mine | attention
+    /// all | unanswered | mine | attention | nochat
     f: String,
     channel: String,
+    #[serde(deserialize_with = "opt_i64")]
+    cand: Option<i64>,
+    /// устаревшая ссылка на чат
     #[serde(deserialize_with = "opt_str")]
     chat: Option<String>,
+    /// канал открытого диалога
+    ch: String,
 }
 
 fn opt_str<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -57,29 +64,30 @@ fn opt_str<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::
 }
 
 #[derive(Serialize, FromRow)]
-struct ChatRow {
-    id: String,
-    channel: String,
-    last_message_at: Option<DateTime<Utc>>,
-    unanswered: i32,
+struct ListRow {
     candidate_id: i64,
     full_name: String,
     phone: Option<String>,
+    has_contact: bool,
     status_name: Option<String>,
     status_color: Option<String>,
-    owner_name: Option<String>,
+    channels: Vec<String>,
+    unanswered: i64,
+    last_at: Option<DateTime<Utc>>,
     last_text: Option<String>,
     last_dir: Option<String>,
-    attention: Option<bool>,
+    attention: bool,
 }
 
-async fn load_chats(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ChatRow>> {
+async fn load_list(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ListRow>> {
     let mut sql = String::from(
-        "SELECT ch.id, ch.channel, ch.last_message_at, ch.unanswered, c.id AS candidate_id, c.full_name, c.phone, st.name AS status_name, st.color AS status_color, u.name AS owner_name, \
-           (SELECT m.body FROM rx_messages m WHERE m.chat_id = ch.id ORDER BY m.sent_at DESC LIMIT 1) AS last_text, \
-           (SELECT m.direction FROM rx_messages m WHERE m.chat_id = ch.id ORDER BY m.sent_at DESC LIMIT 1) AS last_dir, \
-           (SELECT d.needs_attention FROM rx_dialogs d WHERE d.chat_id = ch.id ORDER BY d.started_at DESC NULLS LAST LIMIT 1) AS attention \
-         FROM rx_chats ch JOIN candidates c ON c.id = ch.candidate_id LEFT JOIN statuses st ON st.id = c.status_id LEFT JOIN users u ON u.id = c.owner_id \
+        "SELECT c.id AS candidate_id, c.full_name, c.phone, (COALESCE(c.phone, '') <> '' OR COALESCE(c.telegram, '') <> '' OR COALESCE(c.email, '') <> '') AS has_contact, \
+           st.name AS status_name, st.color AS status_color, \
+           COALESCE(array_agg(DISTINCT ch.channel) FILTER (WHERE ch.id IS NOT NULL), '{}') AS channels, COALESCE(sum(ch.unanswered), 0)::bigint AS unanswered, max(ch.last_message_at) AS last_at, \
+           (SELECT m.body FROM rx_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_text, \
+           (SELECT m.direction FROM rx_messages m WHERE m.candidate_id = c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_dir, \
+           EXISTS (SELECT 1 FROM rx_dialogs d WHERE d.candidate_id = c.id AND d.needs_attention) AS attention \
+         FROM candidates c LEFT JOIN rx_chats ch ON ch.candidate_id = c.id LEFT JOIN statuses st ON st.id = c.status_id \
          WHERE NOT c.archived",
     );
     let mut binds: Vec<String> = Vec::new();
@@ -89,16 +97,23 @@ async fn load_chats(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ChatRo
     }
     if CHANNELS.iter().any(|(k, _)| *k == q.channel) {
         binds.push(q.channel.clone());
-        sql.push_str(&format!(" AND ch.channel = ${}", binds.len()));
+        sql.push_str(&format!(" AND EXISTS (SELECT 1 FROM rx_chats x WHERE x.candidate_id = c.id AND x.channel = ${})", binds.len()));
     }
     match q.f.as_str() {
-        "unanswered" => sql.push_str(" AND ch.unanswered > 0"),
         "mine" => sql.push_str(&format!(" AND c.owner_id = {}", user.id)),
-        "attention" => sql.push_str(" AND EXISTS (SELECT 1 FROM rx_dialogs d WHERE d.chat_id = ch.id AND d.needs_attention)"),
         _ => {}
     }
-    sql.push_str(" ORDER BY ch.unanswered > 0 DESC, ch.last_message_at DESC NULLS LAST LIMIT 150");
-    let mut query = sqlx::query_as::<_, ChatRow>(&sql);
+    sql.push_str(" GROUP BY c.id, st.name, st.color");
+    let searching = !q.q.trim().is_empty();
+    match q.f.as_str() {
+        "unanswered" => sql.push_str(" HAVING COALESCE(sum(ch.unanswered), 0) > 0"),
+        "attention" => sql.push_str(" HAVING EXISTS (SELECT 1 FROM rx_dialogs d WHERE d.candidate_id = c.id AND d.needs_attention)"),
+        "nochat" => sql.push_str(" HAVING count(ch.id) = 0 AND (COALESCE(c.phone, '') <> '' OR COALESCE(c.telegram, '') <> '' OR COALESCE(c.email, '') <> '')"),
+        _ if !searching => sql.push_str(" HAVING count(ch.id) > 0"),
+        _ => {}
+    }
+    sql.push_str(" ORDER BY COALESCE(sum(ch.unanswered), 0) > 0 DESC, max(ch.last_message_at) DESC NULLS LAST, c.full_name LIMIT 120");
+    let mut query = sqlx::query_as::<_, ListRow>(&sql);
     for b in &binds {
         query = query.bind(b);
     }
@@ -106,21 +121,33 @@ async fn load_chats(s: &S, user: &User, q: &InboxQ) -> anyhow::Result<Vec<ChatRo
 }
 
 pub async fn index(State(s): State<S>, user: User, Query(q): Query<InboxQ>) -> Res<Html<String>> {
-    let chats = load_chats(&s, &user, &q).await?;
-    let selected = q.chat.clone().or_else(|| chats.first().map(|c| c.id.clone()));
-    let thread = match &selected {
-        Some(id) => thread_ctx(&s, &user, id).await?,
+    let rows = load_list(&s, &user, &q).await?;
+    let mut selected = q.cand;
+    if selected.is_none() {
+        if let Some(chat) = &q.chat {
+            selected = sqlx::query_scalar("SELECT candidate_id FROM rx_chats WHERE id = $1").bind(chat).fetch_optional(&s.db).await?;
+        }
+    }
+    let selected = selected.or_else(|| rows.first().map(|c| c.candidate_id));
+    let thread = match selected {
+        Some(cid) => thread_ctx(&s, &user, cid, &q.ch).await?,
         None => None,
     };
-    let (n_all, n_unans): (i64, i64) = sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE unanswered > 0) FROM rx_chats").fetch_one(&s.db).await?;
+    let (n_all, n_unans, n_nochat): (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(DISTINCT candidate_id), count(DISTINCT candidate_id) FILTER (WHERE unanswered > 0), \
+                (SELECT count(*) FROM candidates c WHERE NOT c.archived AND (COALESCE(c.phone, '') <> '' OR COALESCE(c.telegram, '') <> '' OR COALESCE(c.email, '') <> '') AND NOT EXISTS (SELECT 1 FROM rx_chats x WHERE x.candidate_id = c.id)) \
+         FROM rx_chats",
+    )
+    .fetch_one(&s.db)
+    .await?;
     let status = sync_status(&s).await;
     let channels: Vec<_> = CHANNELS.iter().map(|(k, l)| context! { key => *k, label => *l }).collect();
-    render(&s, "inbox/index.html", context! { user, nav => "inbox", chats, q, selected, thread, n_all, n_unans, status, channels })
+    render(&s, "inbox/index.html", context! { user, nav => "inbox", chats => rows, q, selected, thread, n_all, n_unans, n_nochat, status, channels })
 }
 
 pub async fn list_partial(State(s): State<S>, user: User, Query(q): Query<InboxQ>) -> Res<Html<String>> {
-    let chats = load_chats(&s, &user, &q).await?;
-    render(&s, "inbox/_list.html", context! { user, chats, selected => q.chat, q })
+    let rows = load_list(&s, &user, &q).await?;
+    render(&s, "inbox/_list.html", context! { user, chats => rows, selected => q.cand, q })
 }
 
 #[derive(Serialize, FromRow)]
@@ -154,27 +181,54 @@ struct DialogRow {
 
 const DIALOG_COLS: &str = "id, started_at, state, needs_attention, deal_probability, operator_score, quality_score, intent, conclusion, next_action, category, operator_name";
 
-async fn thread_ctx(s: &S, user: &User, chat_id: &str) -> anyhow::Result<Option<minijinja::Value>> {
+#[derive(Serialize, FromRow)]
+struct ChanRow {
+    channel: String,
+    chats: i64,
+    unanswered: i64,
+    last_at: Option<DateTime<Utc>>,
+}
+
+async fn thread_ctx(s: &S, user: &User, cid: i64, want: &str) -> anyhow::Result<Option<minijinja::Value>> {
     let db = &s.db;
-    let Some((cid, channel, unanswered, title)): Option<(i64, String, i32, Option<String>)> =
-        sqlx::query_as("SELECT candidate_id, channel, unanswered, title FROM rx_chats WHERE id = $1").bind(chat_id).fetch_optional(db).await?
-    else {
-        return Ok(None);
-    };
-    let cand: Option<(String, Option<String>, Option<String>, Option<String>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT c.full_name, c.phone, c.telegram, c.email, c.status_id, c.owner_id, c.job_title, c.city, u.name FROM candidates c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id = $1",
+    let cand: Option<(String, Option<String>, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT c.full_name, c.phone, c.telegram, c.email, c.status_id, c.job_title, c.city, u.name FROM candidates c LEFT JOIN users u ON u.id = c.owner_id WHERE c.id = $1 AND NOT c.archived",
     )
     .bind(cid)
     .fetch_optional(db)
     .await?;
-    let Some((name, phone, telegram, email, status_id, _owner, job_title, city, owner_name)) = cand else { return Ok(None) };
-    let messages: Vec<MsgRow> = sqlx::query_as(
-        "SELECT * FROM (SELECT m.id, m.direction, m.kind, m.body, m.sent_at, m.delivery, m.is_deleted, m.is_edited, NULL::text AS channel FROM rx_messages m WHERE m.chat_id = $1 ORDER BY m.sent_at DESC LIMIT 300) t ORDER BY sent_at",
+    let Some((name, phone, telegram, email, status_id, job_title, city, owner_name)) = cand else { return Ok(None) };
+    // каналы, в которых у человека реально есть чат (проверено по Retynex)
+    let chans: Vec<ChanRow> = sqlx::query_as(
+        "SELECT channel, count(*) AS chats, COALESCE(sum(unanswered), 0)::bigint AS unanswered, max(last_message_at) AS last_at FROM rx_chats WHERE candidate_id = $1 GROUP BY channel ORDER BY max(last_message_at) DESC NULLS LAST",
     )
-    .bind(chat_id)
+    .bind(cid)
     .fetch_all(db)
     .await?;
-    let dialogs: Vec<DialogRow> = sqlx::query_as(&format!("SELECT {DIALOG_COLS} FROM rx_dialogs WHERE chat_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 3")).bind(chat_id).fetch_all(db).await?;
+    let unanswered: i64 = chans.iter().map(|c| c.unanswered).sum();
+    // выбранный канал: из запроса, иначе самый свежий; «all» — все каналы вместе
+    let ch = if want == "all" && chans.len() > 1 {
+        "all".to_string()
+    } else if chans.iter().any(|c| c.channel == want) {
+        want.to_string()
+    } else if chans.len() > 1 {
+        chans[0].channel.clone()
+    } else {
+        chans.first().map(|c| c.channel.clone()).unwrap_or_default()
+    };
+    let messages: Vec<MsgRow> = if chans.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as(
+            "SELECT * FROM (SELECT m.id, m.direction, m.kind, m.body, m.sent_at, m.delivery, m.is_deleted, m.is_edited, c.channel FROM rx_messages m JOIN rx_chats c ON c.id = m.chat_id \
+             WHERE m.candidate_id = $1 AND ($2 = 'all' OR c.channel = $2) ORDER BY m.sent_at DESC LIMIT 300) t ORDER BY sent_at",
+        )
+        .bind(cid)
+        .bind(&ch)
+        .fetch_all(db)
+        .await?
+    };
+    let dialogs: Vec<DialogRow> = sqlx::query_as(&format!("SELECT {DIALOG_COLS} FROM rx_dialogs WHERE candidate_id = $1 ORDER BY started_at DESC NULLS LAST LIMIT 3")).bind(cid).fetch_all(db).await?;
     let tasks = crate::routes::candidates::load_tasks(db, cid).await?;
     let next_iv: Option<(DateTime<Utc>, String)> = sqlx::query_as(
         "SELECT scheduled_at, status FROM interviews WHERE candidate_id = $1 AND status IN ('planned','confirmed','rescheduled') AND scheduled_at >= now() ORDER BY scheduled_at LIMIT 1",
@@ -198,17 +252,28 @@ async fn thread_ctx(s: &S, user: &User, chat_id: &str) -> anyhow::Result<Option<
         Some(a) => a.2,
         None => crate::funnel::default_funnel(db).await?,
     };
-    let channel_label = CHANNELS.iter().find(|(k, _)| *k == channel).map(|(_, l)| *l).unwrap_or("Чат");
+    let channels_ru: Vec<_> = chans
+        .iter()
+        .map(|c| context! { key => c.channel.clone(), label => CHANNELS.iter().find(|(k, _)| *k == c.channel).map(|(_, l)| *l).unwrap_or("Чат"), chats => c.chats, unanswered => c.unanswered })
+        .collect();
+    let verified: Vec<String> = chans.iter().map(|c| c.channel.clone()).collect();
     let digits = phone.as_deref().map(digits).unwrap_or_default();
     Ok(Some(context! {
-        user => user, chat_id, cid, name, phone, digits, telegram => telegram.unwrap_or_default().replace('@', ""), email, job_title, city, owner_name, channel, channel_label, unanswered, title,
-        messages, dialogs, tasks, next_iv => next_iv.map(|x| context! { at => x.0.to_rfc3339(), status => x.1 }), app => app.map(|a| context! { id => a.0, title => a.1 }), funnel_id, status_id,
+        user => user, cid, name, phone, digits, telegram => telegram.unwrap_or_default().replace('@', ""), email, job_title, city, owner_name,
+        channels => channels_ru, verified, ch, has_chat => !chans.is_empty(), unanswered, messages, dialogs, tasks,
+        next_iv => next_iv.map(|x| context! { at => x.0.to_rfc3339(), status => x.1 }), app => app.map(|a| context! { id => a.0, title => a.1 }), funnel_id, status_id,
         calls_n, talked_n, status_name, statuses, templates, scenarios_active,
     }))
 }
 
-pub async fn thread_partial(State(s): State<S>, user: User, Path(id): Path<String>) -> Res<Html<String>> {
-    let ctx = thread_ctx(&s, &user, &id).await?.ok_or_else(AppError::not_found)?;
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ThreadQ {
+    ch: String,
+}
+
+pub async fn thread_partial(State(s): State<S>, user: User, Path(cid): Path<i64>, Query(q): Query<ThreadQ>) -> Res<Html<String>> {
+    let ctx = thread_ctx(&s, &user, cid, &q.ch).await?.ok_or_else(AppError::not_found)?;
     render(&s, "inbox/_thread.html", context! { t => ctx, user })
 }
 
