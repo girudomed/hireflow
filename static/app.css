@@ -121,16 +121,16 @@ dialog[open] { animation: dlg-in .16s ease-out; }
 .side .navlink { display: flex; align-items: center; gap: .7rem; border-radius: .6rem; padding: .5rem .7rem; font-size: .875rem; font-weight: 500; color: var(--side-ink); transition: background .12s, color .12s; }
 .side .navlink:hover { background: var(--side-hover); color: #fff; }
 .side .navlink.on { background: var(--side-active); color: #fff; box-shadow: inset 2px 0 0 rgb(129 140 248); }
-.side .navlink .cnt { margin-left: auto; min-width: 1.25rem; border-radius: 9999px; background: rgb(99 102 241); color: #fff; font-size: .68rem; font-weight: 600; text-align: center; padding: .05rem .4rem; }
-.side .navsec { padding: .9rem .75rem .3rem; font-size: .66rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
+.side .navlink .cnt { margin-left: auto; min-width: 1.25rem; border-radius: 9999px; background: rgb(79 70 229); color: #fff; font-size: .72rem; font-weight: 600; text-align: center; padding: .05rem .4rem; }
+.side .navsec { padding: .9rem .75rem .3rem; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #94a3b8; }
 .topbar { background: rgb(var(--page) / .85); backdrop-filter: blur(10px); border-bottom: 1px solid rgb(var(--slate-200)); }
 .searchbtn { display: flex; align-items: center; gap: .6rem; flex: 1 1 0; min-width: 0; max-width: 26rem; border: 1px solid rgb(var(--slate-200)); background: rgb(var(--surface)); border-radius: .6rem; padding: .42rem .75rem; font-size: .85rem; color: rgb(var(--slate-400)); cursor: pointer; text-align: left; }
 .searchbtn:hover { border-color: rgb(var(--slate-300)); }
 .bnav { background: rgb(var(--surface) / .96); backdrop-filter: blur(10px); border-top: 1px solid rgb(var(--slate-200)); padding-bottom: env(safe-area-inset-bottom); }
-.bnav a, .bnav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: .68rem; font-weight: 500; color: rgb(var(--slate-500)); height: 3.5rem; background: none; border: 0; position: relative; }
+.bnav a, .bnav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: .72rem; font-weight: 500; color: rgb(var(--slate-600)); height: 3.5rem; background: none; border: 0; position: relative; }
 .bnav a.on { color: rgb(var(--brand-600)); }
-.bnav .badge { position: absolute; top: .35rem; left: 50%; margin-left: .55rem; min-width: 1rem; height: 1rem; border-radius: 9999px; background: rgb(var(--rose-500)); color: #fff; font-size: .6rem; font-weight: 700; display: grid; place-items: center; padding: 0 .25rem; }
-.dotbadge { position: absolute; top: .35rem; right: .35rem; min-width: 1rem; height: 1rem; padding: 0 .25rem; border-radius: 9999px; background: rgb(var(--rose-500)); color: #fff; font-size: .62rem; font-weight: 700; display: grid; place-items: center; }
+.bnav .badge { position: absolute; top: .35rem; left: 50%; margin-left: .55rem; min-width: 1rem; height: 1rem; border-radius: 9999px; background: rgb(var(--rose-600)); color: #fff; font-size: .7rem; font-weight: 700; display: grid; place-items: center; padding: 0 .25rem; }
+.dotbadge { position: absolute; top: .35rem; right: .35rem; min-width: 1rem; height: 1rem; padding: 0 .25rem; border-radius: 9999px; background: rgb(var(--rose-600)); color: #fff; font-size: .7rem; font-weight: 700; display: grid; place-items: center; }
 
 /* ── командная палитра ── */
 #cmdk { width: 100%; max-width: 38rem; margin-top: 10vh; }
