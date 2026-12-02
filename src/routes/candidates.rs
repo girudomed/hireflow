@@ -157,10 +157,7 @@ pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
         "_new" => {
             qb.push(" AND c.status_id IS NULL AND NOT c.viewed");
         }
-        "_none" => {
-            qb.push(" AND c.status_id IS NULL AND c.viewed");
-        }
-        "_nostage" => {
+        "_none" | "_nostage" => {
             qb.push(" AND c.status_id IS NULL");
         }
         name => {
@@ -200,7 +197,7 @@ pub fn push_filters(qb: &mut QueryBuilder<'_, Postgres>, f: &CandFilter) {
             qb.push(" AND EXISTS (SELECT 1 FROM tasks t WHERE t.candidate_id = c.id AND NOT t.done AND t.due_at < now())");
         }
         "nocontact" => {
-            qb.push(" AND s.grp = 'work' AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.candidate_id = c.id AND a.kind IN ('call','chat','email','meeting'))");
+            qb.push(" AND (s.grp = 'work' OR c.status_id IS NULL) AND NOT EXISTS (SELECT 1 FROM activities a WHERE a.candidate_id = c.id AND (a.kind IN ('call','chat','email','meeting') OR (a.source = 'import' AND a.body LIKE 'Из выгрузки: звонили%'))) AND COALESCE(s.name, '') <> 'Не дозвонились'");
         }
         _ => {}
     }
@@ -533,7 +530,7 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
         if !f.sched.is_empty() { add(ru_label(&[("any", "График указан"), ("offered", "Предложил график"), ("agreed", "Согласен на график")], &f.sched), &["sched"]); }
         if !f.has.is_empty() { add(ru_label(HAS_FILTERS, &f.has), &["has"]); }
         if f.archived == "1" { add("Архив".to_string(), &["archived"]); }
-        if !f.view.is_empty() { add(ru_label(&[("mine", "Мои"), ("stale", "Без движения"), ("overdue", "Просрочены напоминания"), ("nocontact", "Ещё не общались")], &f.view), &["view"]); }
+        if !f.view.is_empty() { add(ru_label(&[("mine", "Мои"), ("stale", "Без движения"), ("overdue", "Просрочены напоминания"), ("nocontact", "Ещё не связывались")], &f.view), &["view"]); }
     }
     let list_href = format!("/candidates?{}", f.qs_with(&[("mode", ""), ("page", "")]));
     let board_href = format!("/candidates?{}", f.qs_with(&[("mode", "board"), ("page", ""), ("st", "")]));
@@ -583,7 +580,7 @@ pub async fn list(State(s): State<S>, user: User, headers: HeaderMap, Query(mut 
     // вкладки-этапы со счётчиками — с учётом остальных фильтров (кроме самого этапа)
     let mut tf = f.clone();
     tf.st = String::new();
-    let mut nq = QueryBuilder::<Postgres>::new("SELECT count(*), count(*) FILTER (WHERE c.status_id IS NULL AND NOT c.viewed), count(*) FILTER (WHERE c.status_id IS NULL AND c.viewed)");
+    let mut nq = QueryBuilder::<Postgres>::new("SELECT count(*), count(*) FILTER (WHERE c.status_id IS NULL AND NOT c.viewed), count(*) FILTER (WHERE c.status_id IS NULL)");
     nq.push(FROM_CANDS);
     push_filters(&mut nq, &tf);
     let (n_all, n_new, n_none): (i64, i64, i64) = nq.build_query_as().fetch_one(&s.db).await?;

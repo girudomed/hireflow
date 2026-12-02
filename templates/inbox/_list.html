@@ -4,7 +4,7 @@
   {% for c in chats %}
   <li>
     <a href="/inbox?cand={{ c.candidate_id }}" hx-get="/inbox/c/{{ c.candidate_id }}" hx-target="#thread" hx-push-url="/inbox?cand={{ c.candidate_id }}" data-open-chat
-       class="wa-item {{ 'on' if selected == c.candidate_id else '' }}" aria-current="{{ 'true' if selected == c.candidate_id else 'false' }}">
+       class="wa-item {{ 'on' if selected == c.candidate_id else '' }}" aria-current="{{ 'true' if selected == c.candidate_id else 'false' }}" tabindex="{{ '0' if selected == c.candidate_id or (not selected and loop.first) else '-1' }}">
       {{ avatar(c.full_name, "h-12 w-12 text-sm") }}
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline justify-between gap-2">
@@ -20,9 +20,9 @@
           {% endif %}
         </div>
         <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]" style="color:rgb(var(--wa-meta))">
-          {% if c.channels %}<span>{{ c.channels|map("lower")|join(" · ")|replace("whatsapp", "WhatsApp")|replace("telegram", "Telegram")|replace("max", "MAX") }}</span>{% else %}<span class="inline-flex items-center gap-1">{{ icon("message-square-plus", "ic-sm") }} чата нет</span>{% endif %}
+          {% if c.channels %}<span>{% for k in c.channels %}{{ ch_ru[k] or k }}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% else %}<span class="inline-flex items-center gap-1">{{ icon("message-square-plus", "ic-sm") }} чата нет</span>{% endif %}
           {% if c.status_name %}<span class="sbadge c-{{ c.status_color }} !py-0 !text-[10px]">{{ c.status_name }}</span>{% endif %}
-          {% if c.attention %}<span class="font-medium text-amber-600">важно</span>{% endif %}
+          {% if c.attention %}<span class="font-medium text-amber-700">важно</span>{% endif %}
         </div>
       </div>
     </a>

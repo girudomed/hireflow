@@ -81,13 +81,13 @@
   </div>
   <form class="wa-compose" data-compose data-cid="{{ t.cid }}" data-ch="{{ t.send_ch }}" data-mode="{{ t.ch_mode }}" data-phone="{{ t.digits }}" data-tg="{{ t.telegram }}">
     <details class="relative">
-      <summary class="wa-icon list-none" title="Шаблоны сообщений" aria-label="Шаблоны сообщений">{{ icon("sticky-note") }}</summary>
+      <summary class="wa-icon list-none" title="Шаблоны ответов — или наберите «/» в пустом поле" aria-label="Шаблоны ответов">{{ icon("zap") }}</summary>
       <div class="pop bottom-full left-0 mb-2 max-h-72 w-72 overflow-y-auto py-1 text-sm">
         <div class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Шаблоны</div>
         {% for tp in t.templates %}<button type="button" class="menu-item" data-tpl="{{ tp.id }}">{{ tp.name }}</button>{% else %}<a class="menu-item" href="/settings/templates">Создать шаблон…</a>{% endfor %}
       </div>
     </details>
-    <textarea id="msg-body" name="text" rows="1" placeholder="Введите сообщение" aria-label="Сообщение" autocomplete="off"></textarea>
+    <textarea id="msg-body" name="text" rows="1" placeholder="Сообщение  ·  «/» — шаблоны" aria-label="Сообщение" autocomplete="off"></textarea>
     <button class="wa-send" type="submit" title="Отправить (Enter)" aria-label="Отправить">{{ icon("send") }}</button>
   </form>
   {% endif %}

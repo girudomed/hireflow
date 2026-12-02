@@ -35,7 +35,7 @@
         {% if c.phone %}<a href="tel:{{ c.phone|tel }}" class="num mt-1.5 block text-xs font-medium text-slate-700 hover:text-brand-600">{{ c.phone }}</a>{% endif %}
         {% if c.tags %}<div class="mt-2 flex flex-wrap gap-1">{% for t in c.tags[:3] %}<span class="chip">#{{ t }}</span>{% endfor %}</div>{% endif %}
         {% if c.next_interview %}<div class="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} {{ c.next_interview|dt("%d.%m %H:%M") }}</div>{% endif %}
-        <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div class="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
           <span class="inline-flex items-center gap-1 {{ 'text-amber-600 font-medium' if (col.grp == 'work' and col.id and d >= stale_days) else '' }}" title="Дней без движения">{{ icon("hourglass", "ic-sm") }}{{ d }} дн.</span>
           {% if c.next_task %}<span class="inline-flex items-center gap-1 {{ 'text-rose-600 font-medium' if c.next_task|overdue else '' }}" title="Напоминание">{{ icon("clock", "ic-sm") }}{{ c.next_task|dt("%d.%m %H:%M") }}</span>
           {% elif c.last_contact %}<span class="inline-flex items-center gap-1" title="Последний контакт">{{ icon("message-square", "ic-sm") }}{{ c.last_contact|ago }}</span>
@@ -45,7 +45,7 @@
       </article>
       {% endfor %}
       {% if col.total > col.cards|length %}
-      <a href="/candidates?{{ list_base }}{% if list_base %}&{% endif %}st={% if col.id %}{{ col.name|urlencode }}{% else %}_nostage{% endif %}" class="block rounded-lg px-2 py-1.5 text-center text-xs text-brand-600 hover:bg-white">ещё {{ col.total - col.cards|length }} → открыть списком</a>
+      <a href="/candidates?{{ list_base }}{% if list_base %}&{% endif %}st={% if col.id %}{{ col.name|urlencode }}{% else %}_none{% endif %}" class="block rounded-lg px-2 py-1.5 text-center text-xs text-brand-600 hover:bg-white">ещё {{ col.total - col.cards|length }} → открыть списком</a>
       {% endif %}
     </div>
   </section>

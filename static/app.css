@@ -183,14 +183,14 @@ dialog[open] { animation: dlg-in .16s ease-out; }
 label:has(> input.sr-only) { position: relative; }
 
 /* ═════════ мессенджер (по образцу WhatsApp Web) ═════════ */
-.wa { --wa-panel: 240 242 245; --wa-chat: 239 234 226; --wa-out: 217 253 211; --wa-in: 255 255 255; --wa-ink: 17 27 33; --wa-meta: 102 119 129;
+.wa { --wa-badge: 0 128 106; --wa-panel: 240 242 245; --wa-chat: 239 234 226; --wa-out: 217 253 211; --wa-in: 255 255 255; --wa-ink: 17 27 33; --wa-meta: 102 119 129;
   --wa-green: 0 168 132; --wa-green-ink: 0 128 106; --wa-line: 233 237 239; --wa-hover: 245 246 246; --wa-active: 240 242 245; --wa-tick: 83 189 235; }
 html[data-theme="dark"] .wa { --wa-panel: 32 44 51; --wa-chat: 11 20 26; --wa-out: 0 92 75; --wa-in: 32 44 51; --wa-ink: 233 237 239; --wa-meta: 134 150 160;
   --wa-green: 0 168 132; --wa-green-ink: 37 211 170; --wa-line: 34 45 52; --wa-hover: 32 44 51; --wa-active: 42 57 66; --wa-tick: 83 189 235; }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) .wa { --wa-panel: 32 44 51; --wa-chat: 11 20 26; --wa-out: 0 92 75; --wa-in: 32 44 51; --wa-ink: 233 237 239;
   --wa-meta: 134 150 160; --wa-green-ink: 37 211 170; --wa-line: 34 45 52; --wa-hover: 32 44 51; --wa-active: 42 57 66; } }
 .wa { color: rgb(var(--wa-ink)); }
-.wa-shell { display: grid; grid-template-columns: minmax(16rem, min(34%, 24rem)) minmax(0, 1fr); height: calc(100dvh - 8.25rem); min-height: 30rem;
+.wa-shell { display: grid; grid-template-columns: minmax(18rem, min(34%, 24rem)) minmax(0, 1fr); height: calc(100dvh - 8.25rem); min-height: 30rem;
   border: 1px solid rgb(var(--wa-line)); border-radius: .9rem; overflow: clip; background: rgb(var(--surface)); box-shadow: 0 1px 3px rgb(15 23 42 / .06); }
 .wa-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgb(var(--wa-line)); background: rgb(var(--surface)); }
 .wa-thread { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
@@ -234,7 +234,7 @@ html[data-theme="dark"] .wa { --wa-panel: 32 44 51; --wa-chat: 11 20 26; --wa-ou
   color: rgb(var(--wa-meta)); border: 1px solid transparent; }
 .wa-tab:hover { background: rgb(var(--wa-ink) / .06); color: rgb(var(--wa-ink)); }
 .wa-tab.on { background: rgb(var(--surface)); color: rgb(var(--wa-ink)); border-color: rgb(var(--wa-line)); box-shadow: 0 1px 2px rgb(11 20 26 / .08); }
-.wa-tab .unread { min-width: 1.15rem; padding: 0 .35rem; border-radius: 9999px; background: rgb(var(--wa-green-ink)); color: #fff; font-size: .68rem; font-weight: 700; text-align: center; }
+.wa-tab .unread { min-width: 1.15rem; padding: 0 .35rem; border-radius: 9999px; background: rgb(var(--wa-badge)); color: #fff; font-size: .68rem; font-weight: 700; text-align: center; }
 .wa-tab .ch-dot { width: .5rem; height: .5rem; border-radius: 9999px; }
 .wa-tab .prim { font-size: .66rem; font-weight: 600; color: rgb(var(--wa-green-ink)); }
 .wa-item { display: flex; gap: .75rem; padding: .6rem .9rem; border-bottom: 1px solid rgb(var(--wa-line)); }
@@ -244,7 +244,7 @@ html[data-theme="dark"] .wa { --wa-panel: 32 44 51; --wa-chat: 11 20 26; --wa-ou
 .wa-item .sub { font-size: .82rem; color: rgb(var(--wa-meta)); }
 .wa-item .when { font-size: .72rem; color: rgb(var(--wa-meta)); }
 .wa-item .when.new { color: rgb(var(--wa-green-ink)); font-weight: 600; }
-.wa-item .badge { min-width: 1.25rem; height: 1.25rem; padding: 0 .35rem; border-radius: 9999px; background: rgb(var(--wa-green-ink)); color: #fff; font-size: .72rem; font-weight: 700; display: inline-grid; place-items: center; }
+.wa-item .badge { min-width: 1.25rem; height: 1.25rem; padding: 0 .35rem; border-radius: 9999px; background: rgb(var(--wa-badge)); color: #fff; font-size: .72rem; font-weight: 700; display: inline-grid; place-items: center; }
 .wa-seg { display: flex; flex-wrap: wrap; gap: .25rem; }
 .wa-seg label { position: relative; }
 .wa-seg input:focus-visible + span { outline: 2px solid rgb(var(--brand-500)); outline-offset: 1px; }
@@ -286,3 +286,18 @@ html[data-theme="dark"] .wa-seg input:checked + span { color: rgb(110 231 200); 
 .wa-hint.err { color: rgb(var(--rose-600)); font-weight: 500; }
 .wa-newmsg { position: sticky; bottom: .5rem; margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border-radius: 9999px;
   background: rgb(var(--surface)); color: rgb(var(--wa-ink)); font-size: .78rem; font-weight: 600; box-shadow: 0 2px 8px rgb(11 20 26 / .2); border: 0; cursor: pointer; }
+
+/* выбор этапа: ширина по содержимому, чтобы название не обрезалось */
+select.js-status { field-sizing: content; min-width: 9rem; max-width: 17rem; }
+/* лента вкладок: край растворяется — видно, что есть продолжение */
+.fade-x { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent); }
+/* неотправленное сообщение */
+.wa-row.failed .bubble { background: rgb(var(--rose-500) / .12); box-shadow: 0 0 0 1px rgb(var(--rose-500) / .35); }
+.wa-row.failed .meta { color: rgb(var(--rose-600)); }
+.wa-row.failed button { font-weight: 600; text-decoration: underline; color: rgb(var(--rose-600)); background: none; border: 0; cursor: pointer; }
+/* фильтры соискателей на телефоне: свёрнуты под кнопку */
+@media (max-width: 767px) {
+  #filters .flt-more, #filters .flt-row { display: none; }
+  #filters.adv-open .flt-more { display: contents; }
+  #filters.adv-open .flt-row { display: flex; }
+}

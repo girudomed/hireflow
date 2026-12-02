@@ -34,6 +34,7 @@
       <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">{{ icon("search", "ic-sm") }}</span>
       <input class="input !pl-9" type="search" name="q" value="{{ f.q }}" placeholder="Имя или телефон (можно с 8)" autocomplete="off" aria-label="Поиск по имени, телефону, email">
     </div>
+    <div class="flt-more contents">
     <select class="input !w-auto max-w-[12rem]" name="vacancy" aria-label="Вакансия">
       <option value="">Все вакансии</option>
       {% for v in vacancies %}<option value="{{ v.id }}" {% if f.vacancy == v.id %}selected{% endif %}>{{ v.title }}</option>{% endfor %}
@@ -46,6 +47,7 @@
       {% for o in [["", "Все"], ["phone", "С телефоном"], ["nophone", "Без телефона"]] %}
       <label class="cursor-pointer"><input type="radio" name="has" value="{{ o[0] }}" class="peer sr-only" {% if f.has == o[0] %}checked{% endif %}><span class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-slate-600 hover:bg-slate-100 peer-checked:bg-ink peer-checked:font-medium peer-checked:text-surface peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{% if o[0] == "phone" %}{{ icon("phone", "ic-sm") }}{% endif %}{{ o[1] }}</span></label>
       {% endfor %}
+    </div>
     </div>
     {% set panel_n = chips|selectattr("panel")|list|length %}
     <button type="button" class="btn" data-adv-toggle aria-expanded="{{ 'true' if panel_n else 'false' }}" aria-controls="adv">{{ icon("funnel", "ic-sm") }} Ещё фильтры {% with oob = false, part = "count" %}{% include "candidates/_chips.html" %}{% endwith %}</button>
@@ -73,7 +75,7 @@
     </div>
   </div>
 
-  <div class="no-scrollbar scroll-x-hint mt-2.5 flex items-center gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Быстрые виды">
+  <div class="flt-row no-scrollbar fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto pr-6" role="radiogroup" aria-label="Быстрые виды">
     {% for v in [["", "Все"], ["mine", "Мои"], ["stale", "Без движения " ~ stale_days ~ "+ дн."], ["overdue", "Просрочены задачи"], ["nocontact", "Ещё не связывались"]] %}
     <label class="shrink-0 cursor-pointer"><input type="radio" name="view" value="{{ v[0] }}" class="peer sr-only" {% if f.view == v[0] %}checked{% endif %}><span class="inline-flex rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{{ v[1] }}</span></label>
     {% endfor %}

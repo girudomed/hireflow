@@ -92,7 +92,7 @@ async fn call(c: &Chan, method: &str, body: Option<Value>) -> Result<Value, Stri
     let text = r.text().await.unwrap_or_default();
     if !status.is_success() {
         let hint = match status.as_u16() {
-            401 | 403 => "канал WhatsApp не принял ключ. Проверьте idInstance и токен в Настройках → Каналы отправки",
+            401 | 403 => "канал WhatsApp не подключён или ключ неверный — проверьте подключение в Настройках → Каналы отправки",
             429 => "Green API просит подождать — повторите через минуту",
             466 => "закончился лимит тарифа Green API — продлите тариф в кабинете Green API",
             _ => "сбой на стороне Green API — повторите позже",

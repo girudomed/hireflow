@@ -469,12 +469,21 @@ let msgsKeep = null;
 document.body.addEventListener('htmx:beforeSwap', (e) => {
   const m = e.target;
   if (m.id !== 'msgs') return;
-  msgsKeep = { bottom: m.scrollHeight - m.scrollTop - m.clientHeight < 80, top: m.scrollTop };
+  msgsKeep = { bottom: m.scrollHeight - m.scrollTop - m.clientHeight < 80, top: m.scrollTop, n: m.querySelectorAll('.wa-row').length };
 });
 document.body.addEventListener('htmx:afterSwap', (e) => {
   if (e.target.id === 'thread') { scrollMsgs(); return; }
   if (e.target.id === 'msgs') {
-    if (!msgsKeep || msgsKeep.bottom) scrollMsgs(); else e.target.scrollTop = msgsKeep.top;
+    if (!msgsKeep || msgsKeep.bottom) scrollMsgs();
+    else {
+      e.target.scrollTop = msgsKeep.top;
+      if (e.target.querySelectorAll('.wa-row').length > msgsKeep.n) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'wa-newmsg'; b.dataset.toBottom = '1';
+        b.innerHTML = '<svg class="ic ic-sm" aria-hidden="true"><use href="/static/icons.svg#i-chevron-down"></use></svg> Новые сообщения';
+        e.target.appendChild(b);
+      }
+    }
     msgsKeep = null;
   }
 });
@@ -511,7 +520,7 @@ document.addEventListener('submit', async (e) => {
     btn.disabled = true;
     try {
       const r = await fetch('/inbox/send', { method: 'POST', body: new URLSearchParams({ cid, text }) });
-      if (r.status === 422) { showSendError(await r.text()); return; }
+      if (r.status === 422) { const msg = await r.text(); showSendError(msg); if (!/Введите текст/.test(msg)) { addFailedBubble(text); ta.value = ''; autosize(ta); } return; }
       if (!r.ok) throw new Error('send');
       ta.value = ''; autosize(ta);
       if (window.htmx) {
@@ -616,6 +625,7 @@ document.addEventListener('click', (e) => {
   if (adv) {
     const p = document.getElementById('adv');
     p.hidden = !p.hidden;
+    f.classList.toggle('adv-open', !p.hidden);
     adv.setAttribute('aria-expanded', String(!p.hidden));
     if (!p.hidden) p.querySelector('select, input')?.focus();
   }
@@ -634,6 +644,7 @@ function showSendError(msg) {
   if (!h.dataset.orig) h.dataset.orig = h.innerHTML;
   h.classList.add('err');
   h.textContent = msg;
+  if (/Настройк/.test(msg)) { const a = document.createElement('a'); a.href = '/settings/channels'; a.className = 'ml-1 underline'; a.textContent = 'Открыть настройки'; h.append(' ', a); }
   h.setAttribute('role', 'alert');
 }
 document.addEventListener('input', (e) => {
@@ -657,9 +668,10 @@ function syncWaView() { const wa = document.getElementById('wa'); if (wa) wa.dat
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-wa-back]')) return;
   e.stopImmediatePropagation();
-  history.pushState(null, '', '/inbox');
-  syncWaView();
+  if (sessionStorage.getItem('waFromList') === '1' && history.length > 1) { sessionStorage.removeItem('waFromList'); history.back(); }
+  else { history.replaceState(null, '', '/inbox'); syncWaView(); }
 }, true);
+document.addEventListener('click', (e) => { if (e.target.closest('[data-open-chat]')) { try { sessionStorage.setItem('waFromList', '1'); } catch (_) {} } });
 window.addEventListener('popstate', () => setTimeout(syncWaView, 0));
 document.body.addEventListener('htmx:historyRestore', syncWaView);
 
@@ -671,4 +683,30 @@ document.addEventListener('keydown', (e) => {
   const all = [...document.querySelectorAll('#chat-list .wa-item')];
   const i = all.indexOf(it) + (e.key === 'ArrowDown' ? 1 : -1);
   all[Math.max(0, Math.min(all.length - 1, i))]?.focus();
+});
+
+document.addEventListener('click', (e) => { if (e.target.closest('[data-to-bottom]')) { e.target.closest('[data-to-bottom]').remove(); scrollMsgs(); } });
+
+// неотправленное сообщение остаётся в ленте с «Повторить»
+function addFailedBubble(text) {
+  const m = document.getElementById('msgs');
+  if (!m) return;
+  const row = document.createElement('div');
+  row.className = 'wa-row out first failed';
+  const b = document.createElement('div'); b.className = 'bubble';
+  const t = document.createElement('span'); t.className = 'whitespace-pre-line'; t.textContent = text;
+  const meta = document.createElement('span'); meta.className = 'meta';
+  meta.innerHTML = 'не отправлено · <button type="button" data-retry>Повторить</button>';
+  b.append(t, meta); row.append(b); m.append(row); scrollMsgs();
+  row.querySelector('[data-retry]').addEventListener('click', () => {
+    const f = document.querySelector('form[data-compose]'); const ta = f?.querySelector('textarea');
+    if (!ta) return; ta.value = text; autosize(ta); row.remove(); f.requestSubmit();
+  });
+}
+// «/» в пустом поле открывает шаблоны
+document.addEventListener('keydown', (e) => {
+  const ta = e.target.closest('[data-compose] textarea');
+  if (!ta || e.key !== '/' || ta.value !== '') return;
+  e.preventDefault();
+  const d = ta.form.querySelector('details'); if (d) { d.open = true; d.querySelector('[data-tpl], a')?.focus(); }
 });

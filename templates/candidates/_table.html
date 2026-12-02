@@ -2,7 +2,7 @@
 {% macro th(key, label, sorts, f, cls="") %}<th class="th {{ cls }}"><a href="{{ sorts[key] }}" hx-get="{{ sorts[key] }}" hx-target="#results" hx-push-url="true" class="inline-flex items-center gap-1 hover:text-slate-900">{{ label }}{% if f.sort == key %}<span class="text-brand-600">{{ "↑" if f.dir == "asc" else "↓" }}</span>{% endif %}</a></th>{% endmacro %}
 {% macro tab(label, n, href, active, tone, st) %}<a href="{{ href }}" data-set-st="{{ st }}" role="tab" aria-selected="{{ 'true' if active else 'false' }}" class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-sm {{ 'bg-ink text-surface font-medium' if active else 'text-slate-600 hover:bg-slate-100' }}"><i class="dot c-{{ tone }} h-2 w-2"></i>{{ label }}<span class="num text-xs {{ 'opacity-70' if active else 'text-slate-400' }}">{{ n }}</span></a>{% endmacro %}
 
-<div class="no-scrollbar scroll-x-hint mb-3 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Этапы">
+<div class="no-scrollbar fade-x mb-3 flex gap-1 overflow-x-auto pb-1 pr-8" role="tablist" aria-label="Этапы">
   {{ tab("Все", n_all, href_all, f.st == "", "sky", "") }}
   {% if n_new %}{{ tab("Новые", n_new, href_new, f.st == "_new", "emerald", "_new") }}{% endif %}
   {% if n_none %}{{ tab("Без этапа", n_none, href_none, f.st == "_none", "slate", "_none") }}{% endif %}
@@ -28,7 +28,7 @@
   </div>
 
   <div class="card overflow-hidden">
-    <div class="table-wrap scroll-x-hint hidden md:block">
+    <div class="table-wrap scroll-x-hint hidden xl:block">
       <table class="min-w-full">
         <thead>
           <tr class="border-b border-slate-200">
@@ -37,8 +37,8 @@
             <th class="th">Контакты</th>
             {{ th("status", "Этап", sorts, f) }}
             <th class="th hidden 2xl:table-cell">Вакансия</th>
-            {{ th("contact", "Последняя связь", sorts, f, "hidden xl:table-cell") }}
-            {{ th("task", "Следующий шаг", sorts, f, "hidden lg:table-cell") }}
+            {{ th("contact", "Последняя связь", sorts, f, "hidden 2xl:table-cell") }}
+            {{ th("task", "Следующий шаг", sorts, f, "hidden xl:table-cell") }}
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
@@ -46,19 +46,19 @@
           {% set md = r.med or {} %}
           <tr class="group hover:bg-slate-50">
             <td class="td"><input type="checkbox" name="ids" value="{{ r.id }}" class="row-check" aria-label="Выбрать {{ r.full_name }}"></td>
-            <td class="td min-w-[15rem]">
+            <td class="td min-w-[13rem]">
               <div class="flex items-start gap-3">
                 {{ avatar(r.full_name, "h-9 w-9 text-xs") }}
                 <div class="min-w-0">
                   <a href="/candidates/{{ r.id }}" class="font-medium text-slate-900 hover:text-brand-600">{{ r.full_name }}</a>
                   {% if not r.viewed and not r.status_id %}<span class="ml-1 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" title="Новый, не просмотрен"></span>{% endif %}
                   {% if r.rating %}<span class="ml-1 align-middle">{{ stars(r.rating) }}</span>{% endif %}
-                  <div class="mt-0.5 flex max-w-[22rem] items-center gap-1 overflow-hidden whitespace-nowrap text-[11px]">
+                  <div class="mt-0.5 flex max-w-[16rem] items-center gap-1 overflow-hidden whitespace-nowrap text-[11px]">
                     {% if md.specialties %}<span class="truncate rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700" title="{{ md.specialties|join(', ') }}">{{ md.specialties[0] }}</span>{% if md.specialties|length > 1 %}<span class="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700" title="{{ md.specialties[1:]|join(', ') }}">+{{ md.specialties|length - 1 }}</span>{% endif %}{% else %}<span class="truncate text-[13px] text-slate-600">{{ r.job_title or "Должность не указана" }}</span>{% endif %}
                     {% if md.exp_years is defined %}<span class="num shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">стаж {{ md.exp_years }}</span>{% endif %}
                     {% if md.category %}<span class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">{{ md.category }}</span>{% endif %}
                   </div>
-                  {% if r.city or r.birth_date or r.company %}<div class="mt-0.5 truncate text-xs text-slate-500">{{ r.city or "" }}{% if r.birth_date %}{% if r.city %} · {% endif %}{{ r.birth_date|age }}{% endif %}{% if r.company %} · {{ r.company }}{% endif %}</div>{% endif %}
+                  {% if r.city or r.birth_date or r.company %}<div class="mt-0.5 max-w-[16rem] truncate text-xs text-slate-500">{{ r.city or "" }}{% if r.birth_date %}{% if r.city %} · {% endif %}{{ r.birth_date|age }}{% endif %}{% if r.company %} · {{ r.company }}{% endif %}</div>{% endif %}
                 </div>
               </div>
             </td>
@@ -77,14 +77,14 @@
               <span class="text-xs text-slate-500">нет контактов</span> <a href="/candidates/{{ r.id }}/edit" class="text-xs text-brand-600 hover:underline">добавить</a>
               {% endif %}
             </td>
-            <td class="td min-w-[11rem]">{{ status_select(statuses, dfunnel, r.status_id, r.status_name, r.id, r.app_id, groups, false) }}</td>
+            <td class="td">{{ status_select(statuses, dfunnel, r.status_id, r.status_name, r.id, r.app_id, groups, false) }}</td>
             <td class="td hidden max-w-[11rem] text-[13px] text-slate-600 2xl:table-cell">{{ r.vacancy_title or "—" }}</td>
-            <td class="td hidden whitespace-nowrap text-xs xl:table-cell">
+            <td class="td hidden whitespace-nowrap text-xs 2xl:table-cell">
               {% if r.last_contact %}<span class="inline-flex items-center gap-1 text-slate-600" title="{{ r.last_contact|dt }}">{{ icon("message-square", "ic-sm") }} {{ r.last_contact|ago }}</span>
-              {% elif r.called_before %}<span class="text-slate-600" title="Звонок отмечен в выгрузке без даты">был обзвон (до HireFlow)</span>
+              {% elif r.called_before or r.status_name == "Не дозвонились" %}<span class="text-slate-600" title="Звонок отмечен в выгрузке без даты">был обзвон (до HireFlow)</span>
               {% else %}<span class="text-slate-500">не связывались</span>{% endif %}
             </td>
-            <td class="td hidden whitespace-nowrap text-xs lg:table-cell">
+            <td class="td hidden whitespace-nowrap text-xs xl:table-cell">
               {% if r.next_interview %}<div class="inline-flex items-center gap-1 font-medium text-indigo-700">{{ icon("calendar-days", "ic-sm") }} {{ r.next_interview|dt("%d.%m %H:%M") }}</div>{% endif %}
               {% if r.next_task %}<div class="inline-flex items-center gap-1 {{ 'font-medium text-rose-600' if r.next_task|overdue else 'text-slate-600' }}">{{ icon("clock", "ic-sm") }} {{ r.next_task|dt("%d.%m %H:%M") }}</div>{% endif %}
               {% if not r.next_interview and not r.next_task %}<span class="text-slate-500">—</span>{% endif %}
@@ -101,7 +101,7 @@
         </tbody>
       </table>
     </div>
-    <ul class="divide-y divide-slate-100 md:hidden" aria-label="Соискатели">
+    <ul class="divide-y divide-slate-100 xl:hidden" aria-label="Соискатели">
       {% for r in rows %}{% set md = r.med or {} %}
       <li class="flex items-start gap-3 px-3 py-3">
         {{ avatar(r.full_name, "h-10 w-10 text-xs") }}
